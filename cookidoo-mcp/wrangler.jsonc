@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "cookidoo-mcp",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "observability": { "enabled": true },
+  // Which Cookidoo site the account belongs to.
+  "vars": {
+    "COOKIDOO_URL": "https://cookidoo.co.uk",
+    "COOKIDOO_LANGUAGE": "en-GB",
+    "COOKIDOO_COUNTRY": "gb"
+  },
+  // Holds only the Cookidoo sign-in tokens, so that it does not sign in again on every request.
+  "d1_databases": [
+    { "binding": "DB", "database_name": "cookidoo-mcp", "database_id": "25282eff-deed-4156-bfa4-df59b547445e" }
+  ],
+  // Preview addresses are public, so previews get no database and no secrets.
+  "previews": {}
+}

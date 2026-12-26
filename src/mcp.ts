@@ -13,6 +13,7 @@ import {
   plannedInput,
   recipeInput,
 } from "./meals";
+import { registerTescoTools } from "./tesco";
 import { date, parse, UserError } from "./validate";
 
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
@@ -181,6 +182,8 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
         return `${saved} Kept the user's own: ${kept.map((m) => `${m.date} ${m.meal}`).join(", ")}.`;
       }),
   );
+
+  registerTescoTools(server);
 
   return server;
 }

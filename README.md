@@ -8,6 +8,10 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 - **Recipes:** search, filters (Cookidoo, quick, high protein), ingredients and a link to the recipe.
 - **Settings:** the key that connects Claude.
 
+## Tesco search
+
+The connector's `search_tesco_products` tool looks up products, prices and offers on Tesco UK through [Basketeer](https://github.com/tobyandrews1985/basketeer) (unofficial, MIT). It uses no Tesco sign-in, so it cannot touch a basket, a slot or a payment.
+
 ## Run it locally
 
     npm install

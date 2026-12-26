@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101614" media="(prefers-color-scheme: dark)">
+  <title>Meal Planner</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon-192.png">
+  <link rel="apple-touch-icon" href="/icon-192.png">
+  <link rel="stylesheet" href="/style.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main id="login" hidden>
+    <img class="logo" src="/icon.svg" alt="" width="96" height="96">
+    <h1>Meal Planner</h1>
+    <form id="login-form">
+      <label for="passphrase">Passphrase</label>
+      <input id="passphrase" type="password" autocomplete="current-password" required>
+      <button class="primary">Sign in</button>
+      <p class="message" id="login-message" role="alert"></p>
+    </form>
+  </main>
+
+  <main id="week" hidden>
+    <header><h1>Meals</h1></header>
+    <div class="week">
+      <button class="icon" id="week-before" aria-label="Week before">‹</button>
+      <h2><span id="week-title"></span><span class="side" id="week-range"></span></h2>
+      <button class="icon" id="week-after" aria-label="Week after">›</button>
+    </div>
+    <nav class="strip" id="week-strip" aria-label="Days"></nav>
+    <div class="hero" id="plan-empty" hidden>
+      <h2>Nothing planned yet</h2>
+      <p>Ask Claude in a chat to plan the week, or add meals yourself below.</p>
+      <button class="primary" id="plan-ask">Copy what to ask</button>
+    </div>
+    <p class="message" id="week-message" role="status"></p>
+    <div id="meal-days"></div>
+    <details id="meal-preferences">
+      <summary><span>What to plan around</span><span class="side"></span></summary>
+      <form id="preferences-form" novalidate>
+        <label for="preferences-likes">Preferences</label>
+        <textarea id="preferences-likes" maxlength="3000" rows="4" placeholder="Cooking for two, 30 minutes on weekdays, no mushrooms…"></textarea>
+        <label for="preferences-use">To use up or cook soon</label>
+        <textarea id="preferences-use" maxlength="3000" rows="3" placeholder="Half a bag of spinach, want to try miso salmon…"></textarea>
+        <button class="secondary" id="preferences-save">Save</button>
+        <p class="message" id="preferences-message" role="status"></p>
+      </form>
+    </details>
+  </main>
+
+  <main id="meal" hidden>
+    <header>
+      <h1 id="meal-title">Add a meal</h1>
+      <button class="quiet" id="meal-back">Back</button>
+    </header>
+    <div id="meal-cook"></div>
+    <details id="meal-edit">
+      <summary><span>Change this meal</span><span class="side"></span></summary>
+      <form id="meal-form" novalidate>
+        <div class="fields">
+          <div><label for="meal-date">Date</label><input id="meal-date" type="date" required></div>
+          <div><label for="meal-kind">Meal</label><select id="meal-kind"><option>Breakfast</option><option>Lunch</option><option>Dinner</option><option>Snack</option></select></div>
+        </div>
+        <label for="meal-recipe">Saved recipe (optional)</label>
+        <select id="meal-recipe"></select>
+        <label for="meal-name">Dish</label>
+        <input id="meal-name" maxlength="80" autocomplete="off">
+        <div class="fields">
+          <div><label for="meal-kcal">Calories, kcal</label><input id="meal-kcal" inputmode="numeric" autocomplete="off"></div>
+          <div><label for="meal-protein">Protein, g</label><input id="meal-protein" inputmode="decimal" autocomplete="off"></div>
+        </div>
+        <div id="meal-own">
+          <label for="meal-ingredients">Ingredients, one a line (optional)</label>
+          <textarea id="meal-ingredients" maxlength="3000" rows="3"></textarea>
+        </div>
+        <label for="meal-note">Note (optional)</label>
+        <input id="meal-note" maxlength="500" autocomplete="off">
+        <button class="primary" id="meal-save">Save</button>
+        <button type="button" class="quiet danger centred" id="meal-delete">Remove from plan</button>
+      </form>
+    </details>
+    <p class="message" id="meal-message" role="status"></p>
+  </main>
+
+  <main id="recipes" hidden>
+    <header>
+      <h1>Recipes</h1>
+      <button class="quiet" id="new-recipe">New</button>
+    </header>
+    <input id="recipe-search" type="search" placeholder="Search name or ingredient" aria-label="Search recipes" autocomplete="off">
+    <div class="chips" id="recipe-filters">
+      <button type="button" data-filter="cookidoo" aria-pressed="false">Cookidoo</button>
+      <button type="button" data-filter="quick" aria-pressed="false">30 min or less</button>
+      <button type="button" data-filter="protein" aria-pressed="false">30 g protein or more</button>
+    </div>
+    <p class="message" id="recipes-message" role="status"></p>
+    <ul class="cards" id="recipe-list"></ul>
+  </main>
+
+  <main id="recipe" hidden>
+    <header>
+      <h1 id="recipe-title">Recipe</h1>
+      <button class="quiet" id="recipe-back">Back</button>
+    </header>
+    <div id="recipe-view"></div>
+    <button class="secondary" id="recipe-plan">Add to plan</button>
+    <button class="quiet centred" id="recipe-change">Edit recipe</button>
+  </main>
+
+  <main id="recipe-edit" hidden>
+    <header>
+      <h1 id="recipe-edit-title">New recipe</h1>
+      <button class="quiet" id="recipe-edit-back">Back</button>
+    </header>
+    <form id="recipe-form" novalidate>
+      <label for="recipe-name">Name</label>
+      <input id="recipe-name" maxlength="80" autocomplete="off">
+      <label for="recipe-url">Link (optional)</label>
+      <input id="recipe-url" type="url" maxlength="500" autocomplete="off" placeholder="https://cookidoo.co.uk/…">
+      <div class="fields">
+        <div><label for="recipe-servings">Servings</label><input id="recipe-servings" inputmode="numeric" autocomplete="off"></div>
+        <div><label for="recipe-minutes">Minutes</label><input id="recipe-minutes" inputmode="numeric" autocomplete="off"></div>
+        <div><label for="recipe-kcal">kcal a serving</label><input id="recipe-kcal" inputmode="numeric" autocomplete="off"></div>
+        <div><label for="recipe-protein">Protein a serving, g</label><input id="recipe-protein" inputmode="decimal" autocomplete="off"></div>
+      </div>
+      <label for="recipe-ingredients">Ingredients, one a line</label>
+      <textarea id="recipe-ingredients" maxlength="3000" rows="6"></textarea>
+      <label for="recipe-method">Method (optional)</label>
+      <textarea id="recipe-method" maxlength="3000" rows="5"></textarea>
+      <button class="primary" id="recipe-save">Save recipe</button>
+      <button type="button" class="quiet danger centred" id="recipe-delete">Delete recipe</button>
+      <p class="message" id="recipe-message" role="status"></p>
+    </form>
+  </main>
+
+  <main id="settings" hidden>
+    <header><h1>Settings</h1></header>
+    <h2>Connect Claude</h2>
+    <p id="key-status"></p>
+    <div class="copy-row">
+      <div><label for="mcp-url">Server address</label><input id="mcp-url" readonly></div>
+      <button type="button" data-copy="mcp-url">Copy</button>
+    </div>
+    <div class="copy-row" id="key-row" hidden>
+      <div><label for="claude-key">API key, shown only now</label><input id="claude-key" readonly></div>
+      <button type="button" data-copy="claude-key">Copy</button>
+    </div>
+    <button class="primary" id="create-key">Create key</button>
+    <button class="quiet danger" id="delete-key" hidden>Disconnect Claude</button>
+    <p class="message" id="claude-message" role="status"></p>
+    <button class="quiet centred" id="sign-out">Sign out</button>
+  </main>
+
+  <main id="problem" hidden>
+    <h1>Meal Planner</h1>
+    <p id="problem-text"></p>
+    <button class="primary" id="retry">Try again</button>
+  </main>
+
+  <nav id="tabs" hidden>
+    <button data-tab="week"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#week"></use></svg>Week</button>
+    <button data-tab="recipes"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#recipes"></use></svg>Recipes</button>
+    <button data-tab="settings"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>Settings</button>
+  </nav>
+</body>
+</html>

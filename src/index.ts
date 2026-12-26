@@ -1,0 +1,97 @@
+import { type Context, Hono } from "hono";
+import { login, logout, requirePassphraseSet, requireSession } from "./auth";
+import { createClaudeKey, deleteClaudeKey, getClaudeKey, requireClaudeKey } from "./claude-key";
+import { handleMcp } from "./mcp";
+import {
+  deletePlanned,
+  deleteRecipe,
+  getPreferences,
+  listPlan,
+  listRecipes,
+  plannedInput,
+  preferencesInput,
+  recipeInput,
+  savePlanned,
+  savePreferences,
+  saveRecipe,
+} from "./meals";
+import { ensureSchema } from "./schema";
+import { date, parse, UserError } from "./validate";
+
+export type AppEnv = { Bindings: { DB: D1Database; ASSETS: Fetcher; APP_PASSPHRASE: string } };
+
+const app = new Hono<AppEnv>();
+
+app.onError((error, c) => {
+  if (error instanceof UserError) return c.json({ error: error.message }, 400);
+  console.error(error);
+  return c.json({ error: "Something went wrong. Please try again." }, 500);
+});
+app.notFound((c) => c.json({ error: "Not found." }, 404));
+
+app.use(async (c, next) => {
+  c.header("Cache-Control", "no-store");
+  await next();
+});
+app.use(requirePassphraseSet);
+app.use(async (c, next) => {
+  await ensureSchema(c.env.DB);
+  await next();
+});
+
+app.all("/mcp", requireClaudeKey, handleMcp);
+
+const api = app.basePath("/api");
+
+api.post("/login", login);
+api.post("/logout", logout);
+
+api.use("/claude-key", requireSession);
+api.get("/claude-key", async (c) => c.json({ createdAt: await getClaudeKey(c.env.DB) }));
+api.post("/claude-key", async (c) => c.json({ key: await createClaudeKey(c.env.DB) }));
+api.delete("/claude-key", async (c) => {
+  await deleteClaudeKey(c.env.DB);
+  return c.json({ ok: true });
+});
+
+// Everything the Meals screens need, for the week between the two dates.
+api.use("/meals/*", requireSession);
+api.get("/meals", async (c) => {
+  const [from, to] = ["from", "to"].map((key) => parse(date.optional(), c.req.query(key)));
+  const [meals, recipes, preferences] = await Promise.all([
+    listPlan(c.env.DB, from, to),
+    listRecipes(c.env.DB),
+    getPreferences(c.env.DB),
+  ]);
+  return c.json({ meals, recipes, preferences });
+});
+api.put("/meals/:id", async (c) => {
+  await savePlanned(c.env.DB, parse(plannedInput, await bodyWithId(c)));
+  return c.json({ ok: true });
+});
+api.delete("/meals/:id", async (c) => {
+  await deletePlanned(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
+api.use("/meal-preferences", requireSession);
+api.put("/meal-preferences", async (c) => {
+  await savePreferences(c.env.DB, parse(preferencesInput, await c.req.json().catch(() => null)));
+  return c.json({ ok: true });
+});
+api.use("/recipes/*", requireSession);
+api.put("/recipes/:id", async (c) => {
+  await saveRecipe(c.env.DB, parse(recipeInput, await bodyWithId(c)), "app");
+  return c.json({ ok: true });
+});
+api.delete("/recipes/:id", async (c) => {
+  await deleteRecipe(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+/** The request body with the id from the address. */
+async function bodyWithId(c: Context<AppEnv>): Promise<unknown> {
+  const body = await c.req.json<Record<string, unknown>>().catch(() => null);
+  return { ...body, id: c.req.param("id") };
+}
+
+export default app;

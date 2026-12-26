@@ -1,0 +1,190 @@
+import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
+import type { Context } from "hono";
+import { z } from "zod";
+import type { AppEnv } from "./index";
+import {
+  getPreferences,
+  listPlan,
+  listRecipes,
+  MEALS,
+  mergeRecipe,
+  nutrients,
+  planMeals,
+  plannedInput,
+  recipeInput,
+} from "./meals";
+import { date, parse, UserError } from "./validate";
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+
+const INSTRUCTIONS = [
+  "Meal Planner: the user's weekly meal plan, saved recipes and food preferences.",
+  "Before planning meals: call get_meal_plan, and read the user's goal and daily calorie and protein targets with the get_goal tool of their Fit Feeder connector (get_food_log there shows what they have been eating). If Fit Feeder is not connected, ask for the targets.",
+  "Use Cookidoo (Thermomix) recipes whenever possible: find them by searching the web, and never make up a link.",
+  "Keep meal plans and recipes here, not in Fit Feeder. When the user says they ate something, log it with Fit Feeder's add_food.",
+].join(" ");
+
+const text = (value: string) => ({ content: [{ type: "text" as const, text: value }] });
+/** JSON without the empty fields, to keep Claude's context small. */
+const json = (value: unknown) =>
+  text(JSON.stringify(value, (_, v) => (v === null || v === "" || v === false ? undefined : v)));
+
+const READ = { readOnlyHint: true, openWorldHint: false };
+const ADD = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+
+/** Runs a tool, and passes mistakes in its input back to Claude as a readable error. */
+async function attempt(action: () => Promise<string>) {
+  try {
+    return text(await action());
+  } catch (error) {
+    if (error instanceof UserError) return { ...text(error.message), isError: true };
+    throw error;
+  }
+}
+
+function createServer(env: AppEnv["Bindings"]): McpServer {
+  const server = new McpServer(
+    { name: "meal-planner", title: "Meal Planner", version: "1.0.0" },
+    { instructions: INSTRUCTIONS },
+  );
+
+  server.registerTool(
+    "get_meal_plan",
+    {
+      title: "Get meal plan",
+      description:
+        "Returns what you need to plan meals: the user's food preferences, what they want to use or cook soon, the names of their saved recipes, and the meals planned in a date range. kcal and protein are for one person. A meal with source app was put in by the user. Use get_recipes for ingredients. Their goal and daily targets are not here: get those from Fit Feeder's get_goal.",
+      inputSchema: z.object({
+        from: date.optional().describe("First date, YYYY-MM-DD"),
+        to: date.optional().describe("Last date, YYYY-MM-DD"),
+      }),
+      annotations: READ,
+    },
+    async ({ from, to }) => {
+      const [{ preferences, toUse }, recipes, meals] = await Promise.all([
+        getPreferences(env.DB),
+        listRecipes(env.DB),
+        listPlan(env.DB, from, to),
+      ]);
+      return json({
+        preferences,
+        to_use_or_cook_soon: toUse,
+        saved_recipes: recipes.map(({ name, kcal, protein, minutes }) => ({ name, kcal, protein, minutes })),
+        meals: meals.map(({ date, meal, title, kcal, protein, note, source }) => ({
+          date,
+          weekday: WEEKDAYS[(new Date(date).getUTCDay() + 6) % 7],
+          meal,
+          title,
+          kcal,
+          protein,
+          note,
+          source,
+        })),
+      });
+    },
+  );
+
+  server.registerTool(
+    "get_recipes",
+    {
+      title: "Get recipes",
+      description:
+        "Returns saved recipes with link, ingredients and method. Give names to get only those. kcal and protein are per serving; ingredients are for all the servings.",
+      inputSchema: z.object({ names: z.array(z.string()).max(30).optional() }),
+      annotations: READ,
+    },
+    async ({ names }) => {
+      const wanted = names && new Set(names.map((n) => n.toLowerCase()));
+      const recipes = (await listRecipes(env.DB)).filter((r) => !wanted || wanted.has(r.name.toLowerCase()));
+      return json(recipes.map(({ id: _, ...recipe }) => recipe));
+    },
+  );
+
+  const recipeFields = recipeInput.shape;
+  server.registerTool(
+    "save_recipes",
+    {
+      title: "Save recipes",
+      description:
+        "Saves recipes to the user's collection, one for each name. A recipe with the same name is updated, but on one the user saved themselves only blank fields are filled in. Give ingredients with amounts, one a line, so they can be shopped for, and your best estimate of kcal and protein per serving. For a recipe from Cookidoo or another site, put its real link in url, one you have opened or found by searching and never made up, list the ingredients and leave method out.",
+      inputSchema: z.object({
+        recipes: z
+          .array(
+            z.object({
+              name: recipeFields.name,
+              url: recipeFields.url,
+              servings: recipeFields.servings.describe("How many the ingredients make"),
+              minutes: recipeFields.minutes,
+              kcal: recipeFields.kcal.describe("Per serving"),
+              protein: recipeFields.protein.describe("Grams per serving"),
+              ingredients: recipeFields.ingredients.describe("One a line, with amounts"),
+              method: recipeFields.method.describe("Short steps, only for a recipe with no link"),
+            }),
+          )
+          .min(1)
+          .max(21),
+      }),
+      annotations: { ...ADD, destructiveHint: true, idempotentHint: true },
+    },
+    ({ recipes }) =>
+      attempt(async () => {
+        const lines: string[] = [];
+        for (const recipe of recipes) {
+          lines.push(await mergeRecipe(env.DB, parse(recipeInput, { ...recipe, id: crypto.randomUUID() })));
+        }
+        return lines.join("\n");
+      }),
+  );
+
+  server.registerTool(
+    "set_meal_plan",
+    {
+      title: "Set meal plan",
+      description:
+        "Puts meals in the user's plan, on the Week tab: one for each date and meal, replacing what you planned there before. Before planning, read get_meal_plan, and follow their preferences and daily targets. Save the dishes you cook with save_recipes first, and name them in recipe. Meals the user put in are kept unless replace_user_meals is true.",
+      inputSchema: z.object({
+        meals: z
+          .array(
+            z.object({
+              date: date.describe("YYYY-MM-DD"),
+              meal: z.enum(MEALS),
+              recipe: z.string().optional().describe("Exact name of a saved recipe"),
+              title: z.string().optional().describe("Name of the dish. Needed if there is no recipe"),
+              kcal: nutrients.kcal.optional().describe("For one person. Leave out to use the recipe's"),
+              protein: nutrients.protein.optional().describe("Grams for one person. Leave out to use the recipe's"),
+              ingredients: z.string().optional().describe("Only without a recipe: one a line, with amounts"),
+              note: z.string().optional().describe("Such as: cook double, or leftovers from Monday"),
+            }),
+          )
+          .min(1)
+          .max(56),
+        replace_user_meals: z.boolean().default(false).describe("Only if the user asked you to change meals they put in"),
+      }),
+      annotations: { ...ADD, destructiveHint: true, idempotentHint: true },
+    },
+    ({ meals, replace_user_meals }) =>
+      attempt(async () => {
+        const recipes = new Map((await listRecipes(env.DB)).map((r) => [r.name.toLowerCase(), r]));
+        const planned = meals.map(({ recipe: wanted, title, ...meal }) => {
+          const recipe = wanted ? recipes.get(wanted.toLowerCase()) : undefined;
+          if (wanted && !recipe) throw new UserError(`There is no saved recipe called ${wanted}. Save it with save_recipes.`);
+          return parse(plannedInput, {
+            ...meal,
+            id: crypto.randomUUID(),
+            title: title || recipe?.name,
+            recipeId: recipe?.id ?? null,
+          });
+        });
+        const kept = await planMeals(env.DB, planned, replace_user_meals);
+        const saved = `Planned ${planned.length - kept.length} meals.`;
+        if (!kept.length) return saved;
+        return `${saved} Kept the user's own: ${kept.map((m) => `${m.date} ${m.meal}`).join(", ")}.`;
+      }),
+  );
+
+  return server;
+}
+
+export function handleMcp(c: Context<AppEnv>): Promise<Response> {
+  return createMcpHandler(() => createServer(c.env)).fetch(c.req.raw);
+}

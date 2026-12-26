@@ -1,0 +1,76 @@
+// The database sets itself up: Cloudflare's build token cannot run migrations.
+
+// Each entry is one schema version. Append new entries; never edit one that has been deployed.
+const MIGRATIONS: string[][] = [
+  [
+    `CREATE TABLE login_failures (ip TEXT NOT NULL, at INTEGER NOT NULL)`,
+    `CREATE INDEX login_failures_ip ON login_failures (ip, at)`,
+    // At most one key: creating a new one replaces the old one. Only its hash is stored.
+    `CREATE TABLE claude_key (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      hash TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+    )`,
+    `CREATE TABLE recipes (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+      url TEXT NOT NULL DEFAULT '',
+      servings INTEGER,
+      minutes INTEGER,
+      kcal INTEGER,
+      protein REAL,
+      ingredients TEXT NOT NULL DEFAULT '',
+      method TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL CHECK (source IN ('app', 'claude'))
+    )`,
+    `CREATE TABLE planned_meals (
+      id TEXT PRIMARY KEY,
+      date TEXT NOT NULL,
+      meal TEXT NOT NULL,
+      title TEXT NOT NULL,
+      recipe_id TEXT REFERENCES recipes (id) ON DELETE SET NULL,
+      kcal INTEGER,
+      protein REAL,
+      ingredients TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL CHECK (source IN ('app', 'claude')),
+      UNIQUE (date, meal)
+    )`,
+    `CREATE TABLE meal_preferences (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      preferences TEXT NOT NULL DEFAULT '',
+      to_use TEXT NOT NULL DEFAULT ''
+    )`,
+    `INSERT INTO meal_preferences (id, preferences) VALUES (1, 'Use Cookidoo recipes whenever possible.')`,
+  ],
+];
+
+let ready: Promise<void> | undefined;
+/** Brings the database up to date. Runs once per Worker instance. */
+export function ensureSchema(db: D1Database): Promise<void> {
+  ready ??= migrate(db).catch((error) => {
+    ready = undefined;
+    throw error;
+  });
+  return ready;
+}
+
+async function currentVersion(db: D1Database): Promise<number> {
+  await db.prepare("CREATE TABLE IF NOT EXISTS schema_versions (version INTEGER PRIMARY KEY)").run();
+  return (await db.prepare("SELECT MAX(version) AS v FROM schema_versions").first<number>("v")) ?? 0;
+}
+
+async function migrate(db: D1Database): Promise<void> {
+  for (let version = (await currentVersion(db)) + 1; version <= MIGRATIONS.length; version++) {
+    try {
+      // A batch is one transaction. The version row goes first, so if two instances
+      // race, the loser fails on the primary key and changes nothing.
+      await db.batch([
+        db.prepare("INSERT INTO schema_versions (version) VALUES (?)").bind(version),
+        ...MIGRATIONS[version - 1]!.map((sql) => db.prepare(sql)),
+      ]);
+    } catch (error) {
+      if ((await currentVersion(db)) < version) throw error;
+    }
+  }
+}

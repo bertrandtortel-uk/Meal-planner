@@ -1,0 +1,33 @@
+# Meal Planner
+
+A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app (`public/`) and a D1 database. Claude does the planning in chat through the app's MCP server.
+
+## Screens
+
+- **Week:** each day's meals, with a button for each empty one, and what to plan around.
+- **Recipes:** search, filters (Cookidoo, quick, high protein), ingredients and a link to the recipe.
+- **Settings:** the key that connects Claude.
+
+## Run it locally
+
+    npm install
+    cp .dev.vars.example .dev.vars   # then choose a passphrase
+    npm run dev
+
+`npm run check` checks types and `npm test` runs the API tests.
+
+## First deployment
+
+1. The D1 database `meal-planner` already exists; its ID is in `wrangler.jsonc`. The Worker creates its own tables.
+2. In Cloudflare, open **Workers & Pages** > **Create application** > **GitHub** and pick this repository. Keep the Worker name `meal-planner` and the default deploy command.
+3. In the Worker's **Settings** > **Variables and Secrets**, add a **Secret** called `APP_PASSPHRASE` with at least 12 characters.
+4. Open the `workers.dev` address on your phone, sign in, and add it to your home screen.
+
+## Connect Claude
+
+1. In the app, open **Settings** and select **Create key**. The key is shown once, and only its hash is stored.
+2. In Claude, add a custom connector with the server address from that screen. Sign in with **API key**, sent as **Authorization: Bearer**.
+
+Claude reads your goal and calorie targets from the Fit Feeder connector, so connect both.
+
+Icons in `public/icons.svg` are from [Lucide](https://lucide.dev), with their licence in the file.

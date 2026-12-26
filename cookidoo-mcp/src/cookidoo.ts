@@ -56,6 +56,8 @@ type Options = {
   query?: Record<string, string | undefined>;
   body?: unknown;
   accept?: string;
+  /** Recipes and search are open to anyone, so they are read without signing in. */
+  anonymous?: boolean;
 };
 
 export async function cookidoo<T>(env: Env, call: keyof typeof LINKS, options: Options = {}): Promise<T> {
@@ -66,14 +68,14 @@ export async function cookidoo<T>(env: Env, call: keyof typeof LINKS, options: O
       method: options.method ?? "GET",
       headers: {
         Accept: options.accept ?? "application/json",
-        Authorization: `Bearer ${await accessToken(env, fresh)}`,
+        ...(options.anonymous ? {} : { Authorization: `Bearer ${await accessToken(env, fresh)}` }),
         ...(options.body ? { "Content-Type": "application/json" } : {}),
       },
       body: options.body ? JSON.stringify(options.body) : undefined,
       redirect: "manual",
     });
   let response = await send(false);
-  if (response.status === 401) response = await send(true);
+  if (response.status === 401 && !options.anonymous) response = await send(true);
   if (response.status === 404) throw new CookidooError("Cookidoo found nothing for that.");
   if (!response.ok) throw new CookidooError(`Cookidoo refused the request (status ${response.status}).`);
   return (response.status === 204 ? {} : await response.json()) as T;

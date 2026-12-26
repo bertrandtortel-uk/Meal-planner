@@ -27,7 +27,7 @@ function createServer(env: Env): McpServer {
     { name: "cookidoo", title: "Cookidoo", version: "1.0.0" },
     {
       instructions:
-        "The user's own Cookidoo (Thermomix) account. To plan meals, search here, read the recipes with get_recipes, then save them in the Meal Planner connector (save_recipes takes the same name, url, servings, minutes, kcal, protein and ingredients; leave its method empty). Only change the Cookidoo week or shopping list when the user asks. Ask for no more than you need, one search at a time: this is an unofficial connection to their account.",
+        "Cookidoo (Thermomix) recipes. Search and recipe reading need no sign-in; saved lists, My Week and the shopping list use the user's own account. To plan meals, search here, read the recipes with get_recipes, then save them in the Meal Planner connector (save_recipes takes the same name, url, servings, minutes, kcal, protein and ingredients; leave its method empty). Only change the Cookidoo week or shopping list when the user asks. Ask for no more than you need, one search at a time: this is an unofficial connection to their account.",
     },
   );
 
@@ -35,35 +35,38 @@ function createServer(env: Env): McpServer {
     "search_recipes",
     {
       title: "Search Cookidoo",
-      description: "Finds recipes by name or by ingredients, such as what needs using up. Returns ids, names and links.",
+      description:
+        "Finds recipes by name or by ingredients, such as what needs using up. Returns ids, names, minutes, rating and links. It cannot exclude ingredients: check them with get_recipes.",
       inputSchema: z.object({
         query: z.string().max(100).optional(),
         ingredients: z.array(z.string().max(50)).max(10).optional().describe("Recipes that use these."),
-        exclude_ingredients: z.array(z.string().max(50)).max(10).optional(),
-        max_total_minutes: z.number().int().min(5).max(1440).optional(),
+        max_total_minutes: z.number().int().min(5).max(1440).optional().describe("Drops slower hits from the page."),
         page: z.number().int().min(0).max(50).optional().describe("Starts at 0."),
       }),
       annotations: READ,
     },
     (input) =>
       attempt(async () => {
-        const found = await cookidoo<{ data?: Hit[]; recipes?: Hit[]; total?: number }>(env, "search", {
+        const found = await cookidoo<{ data?: Hit[] }>(env, "search", {
+          anonymous: true,
           query: {
             query: input.query,
             ingredients: input.ingredients?.join(","),
-            excludeIngredients: input.exclude_ingredients?.join(","),
-            totalTime: input.max_total_minutes ? String(input.max_total_minutes * 60) : undefined,
             languages: env.COOKIDOO_LANGUAGE.split("-")[0],
-            countries: env.COOKIDOO_COUNTRY,
+            limit: "20",
             page: input.page === undefined ? undefined : String(input.page),
-            pageSize: "15",
           },
         });
-        const hits = (found.data ?? found.recipes ?? []).slice(0, 15);
-        return {
-          total: found.total,
-          recipes: hits.map((h) => ({ id: h.id, name: h.title ?? h.name, url: recipeUrl(env, h.id) })),
-        };
+        // Cookidoo ignores a time filter, so it is applied here.
+        const longest = (input.max_total_minutes ?? Infinity) * 60;
+        const hits = (found.data ?? []).filter((h) => (h.totalTime ?? 0) <= longest);
+        return hits.map((h) => ({
+          id: h.id,
+          name: h.title,
+          minutes: h.totalTime ? Math.round(h.totalTime / 60) : undefined,
+          rating: h.rating,
+          url: recipeUrl(env, h.id),
+        }));
       }),
   );
 
@@ -80,7 +83,7 @@ function createServer(env: Env): McpServer {
       attempt(async () => {
         const recipes = [];
         // One at a time, to go easy on Cookidoo.
-        for (const id of ids) recipes.push(recipe(env, await cookidoo<RecipeDetails>(env, "recipe", { id })));
+        for (const id of ids) recipes.push(recipe(env, await cookidoo<RecipeDetails>(env, "recipe", { id, anonymous: true })));
         return recipes;
       }),
   );
@@ -221,7 +224,7 @@ function createServer(env: Env): McpServer {
   return server;
 }
 
-type Hit = { id: string; title?: string; name?: string };
+type Hit = { id: string; title?: string; totalTime?: number; rating?: number };
 
 export function handleMcp(request: Request, env: Env): Promise<Response> {
   return createMcpHandler(() => createServer(env)).fetch(request);

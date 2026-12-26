@@ -29,6 +29,7 @@ async function cookidoo(req, res) {
   if (url.pathname === "/.well-known/openid-configuration") {
     return send(200, { authorization_endpoint: `${FAKE}/authorize`, token_endpoint: `${FAKE}/token` });
   }
+  if (url.pathname === "/shopping/en-GB/recipes/add") return send(200, {});
   if (url.pathname === "/authorize") {
     challenge = url.searchParams.get("code_challenge");
     state = url.searchParams.get("state");
@@ -60,10 +61,16 @@ async function cookidoo(req, res) {
       ),
     );
   }
-  assert.equal(req.headers.authorization, "Bearer token-1");
+  const open = url.pathname === "/search/en" || url.pathname.startsWith("/recipes/");
+  assert.equal(req.headers.authorization, open ? undefined : "Bearer token-1");
   if (url.pathname === "/search/en") {
     assert.equal(url.searchParams.get("ingredients"), "leek,potato");
-    return send(200, { total: 1, data: [{ id: "r1", title: "Leek soup" }] });
+    return send(200, {
+      data: [
+        { id: "r1", title: "Leek soup", totalTime: 2100, rating: 4.5 },
+        { id: "r2", title: "Slow stew", totalTime: 20000 },
+      ],
+    });
   }
   if (url.pathname === "/recipes/recipe/en-GB/r1") {
     return send(200, {
@@ -160,25 +167,30 @@ test("needs the connector key", async () => {
   assert.equal(seen.length, 0);
 });
 
-test("a rejected password is not retried", async () => {
-  assert.match((await tool("search_recipes", { ingredients: ["leek"] })).text, /did not accept/);
-  assert.match((await tool("search_recipes", { ingredients: ["leek"] })).text, /try again in 30 minutes/);
-  assert.equal(seen.filter((r) => r === "POST /login-srv/login").length, 1);
-});
-
-test("signs in once and serves the tools", async () => {
-  await stop();
-  await start("right");
-  const found = await tool("search_recipes", { ingredients: ["leek", "potato"] });
-  assert.deepEqual(JSON.parse(found.text).recipes, [{ id: "r1", name: "Leek soup", url: `${FAKE}/recipes/recipe/en-GB/r1` }]);
-
+test("search and recipes work without signing in", async () => {
+  const found = await tool("search_recipes", { ingredients: ["leek", "potato"], max_total_minutes: 60 });
+  assert.deepEqual(JSON.parse(found.text), [
+    { id: "r1", name: "Leek soup", minutes: 35, rating: 4.5, url: `${FAKE}/recipes/recipe/en-GB/r1` },
+  ]);
   const [recipe] = JSON.parse((await tool("get_recipes", { ids: ["r1"] })).text);
   assert.equal(recipe.ingredients, "300 g leeks, sliced");
   assert.deepEqual([recipe.servings, recipe.minutes, recipe.kcal, recipe.protein], [4, 35, 210, 6]);
+  assert.ok((await tool("get_recipes", { ids: ["r999"] })).error);
+  assert.ok(!seen.includes("POST /login-srv/login"));
+});
 
+test("a rejected password is not retried", async () => {
+  const item = { items: ["milk"] };
+  assert.match((await tool("add_to_shopping_list", item)).text, /did not accept/);
+  assert.match((await tool("add_to_shopping_list", item)).text, /try again in 30 minutes/);
+  assert.equal(seen.filter((r) => r === "POST /login-srv/login").length, 1);
+});
+
+test("signs in once for the account tools", async () => {
+  await stop();
+  await start("right");
   assert.ok(!(await tool("remove_from_week", { date: "2026-12-28", id: "r1" })).error);
   assert.ok(seen.includes("DELETE /planning/en-GB/api/my-day/2026-12-28/recipes/r1"));
   assert.ok(!(await tool("add_to_shopping_list", { items: ["milk"] })).error);
-  assert.ok((await tool("get_recipes", { ids: ["r999"] })).error);
   assert.equal(seen.filter((r) => r === "POST /login-srv/login").length, 2);
 });

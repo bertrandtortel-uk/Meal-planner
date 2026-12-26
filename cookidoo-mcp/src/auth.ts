@@ -51,7 +51,7 @@ async function signedIn(env: Env, fresh: boolean): Promise<string> {
   const discovery = await fetch(`${ciam}/.well-known/openid-configuration`, { headers: BROWSER });
   if (!discovery.ok) throw new CookidooError(`Could not reach Cookidoo's sign-in service (status ${discovery.status}).`);
   const endpoints = (await discovery.json()) as { authorization_endpoint: string; token_endpoint: string };
-  // Passwords and tokens only ever go to the sign-in service itself.
+  // Tokens only ever go to the sign-in service itself.
   for (const url of Object.values({ a: endpoints.authorization_endpoint, t: endpoints.token_endpoint })) {
     if (new URL(url).origin !== new URL(ciam).origin) throw new CookidooError("Cookidoo's sign-in service has moved.");
   }
@@ -122,12 +122,17 @@ async function logIn(
     ui_locales: env.COOKIDOO_LANGUAGE,
   }).toString();
 
-  const cookies = new Map<string, string>();
+  // The sign-in page is on a second Vorwerk address. Each address keeps its own cookies.
+  const jars = new Map<string, Map<string, string>>();
+  const allowed = (url: URL) =>
+    url.origin === new URL(ciam).origin || (url.protocol === "https:" && /\.(vorwerk|vorwerk-digital)\.com$/.test(url.hostname));
   /** Follows redirects by hand, to keep cookies and to stop at the app's own address. */
   async function browse(url: string, body?: URLSearchParams): Promise<{ page: string; callback?: URL; status: number }> {
     for (let hop = 0; hop < 10; hop++) {
       const target = new URL(url);
-      if (target.origin !== new URL(ciam).origin) throw new CookidooError("Cookidoo's sign-in led to another site.");
+      if (!allowed(target)) throw new CookidooError("Cookidoo's sign-in led to another site.");
+      const cookies = jars.get(target.origin) ?? new Map<string, string>();
+      jars.set(target.origin, cookies);
       const cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
       const response = await fetch(target, {
         method: body ? "POST" : "GET",

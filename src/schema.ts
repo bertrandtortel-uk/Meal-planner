@@ -94,6 +94,8 @@ const MIGRATIONS: string[][] = [
   ],
   // Where each Cookidoo recipe's photo is.
   [`CREATE TABLE cookidoo_images (id TEXT PRIMARY KEY, image TEXT NOT NULL)`],
+  // What the user can cook with.
+  [`CREATE TABLE kitchen (id INTEGER PRIMARY KEY CHECK (id = 1), equipment TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')`],
 ];
 
 let ready: Promise<void> | undefined;

@@ -57,7 +57,7 @@ async function load() {
     if (wanted !== week) return; // another week was asked for meanwhile
     $("seasonal-produce").textContent = `Vegetables: ${list(data.vegetables)}. Fruit: ${list(data.fruit)}.`;
     $("seasonal-list").replaceChildren(...data.picks.map(card));
-    say("seasonal-message", data.picks.length ? "" : "No recipes found for this week.");
+    say("seasonal-message", data.picks.length ? "" : (data.note ?? "No recipes found for this week."));
     shown = week;
   });
   if (!worked || wanted === week) wanted = null;

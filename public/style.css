@@ -243,3 +243,6 @@ ol.hint { padding-left: 1.25rem; }
 .copy-row button { flex: none; height: 3rem; padding: 0 1rem; background: var(--fill); color: var(--accent); font-weight: 600; }
 #delete-key { display: block; margin: .5rem auto 0; }
 
+/* Kitchen */
+#kitchen-save { margin-top: .75rem; }
+

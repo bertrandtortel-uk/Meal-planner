@@ -1,5 +1,5 @@
 export const $ = (id) => document.getElementById(id);
-const TABS = ["week", "recipes", "stock", "settings"];
+const TABS = ["week", "recipes", "stock", "kitchen", "settings"];
 const SUB_SCREENS = ["meal", "recipe", "recipe-edit", "dislike", "stock-item"]; // reached from a tab, and keep it highlighted
 let tab = "week";
 

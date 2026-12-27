@@ -167,3 +167,15 @@ test("dislikes are saved by the user and Claude, and plans respect them", async 
   assert.equal((await call("DELETE", "/dislikes?kind=ingredient&name=fennel")).status, 200);
   assert.deepEqual(await list(), []);
 });
+
+test("the kitchen is saved by the app and read by Claude", async () => {
+  assert.equal((await call("GET", "/kitchen", undefined, {})).status, 401);
+  assert.equal((await call("PUT", "/kitchen", { equipment: ["Toaster oven"] })).status, 400);
+  assert.equal((await call("PUT", "/kitchen", { equipment: ["Air fryer", "Oven"], notes: "4 L" })).status, 200);
+  assert.deepEqual(await get("/kitchen"), { equipment: ["Oven", "Air fryer"], notes: "4 L" });
+  const { key } = await (await call("POST", "/claude-key")).json();
+  const plan = await mcpResult(key, "tools/call", { name: "get_meal_plan", arguments: {} });
+  const { kitchen } = JSON.parse(plan.content[0].text);
+  assert.deepEqual(kitchen.equipment, ["Oven", "Air fryer"]);
+  assert.match(kitchen.how_to_choose, /no Thermomix/);
+});

@@ -106,6 +106,7 @@ const meal = (date, extra) => ({
   kcal: 999,
   protein: 25,
   ingredients: "",
+  method: "",
   note: "",
   ...extra,
 });
@@ -147,12 +148,33 @@ test("dislikes and the season reach Claude, and a disliked food is never planned
   await call("DELETE", "/dislikes?kind=ingredient&name=leek");
 });
 
+test("the kitchen decides how dishes are chosen, and a dish of Claude's own keeps its method", async () => {
+  await call("PUT", "/kitchen", { equipment: ["Oven", "Air fryer"], notes: "small fryer" });
+  const before = asked.length;
+  const own = { from: "own", recipe: "", title: "Air fryer salmon", ingredients: "1 salmon fillet", method: "Air fry at 180C for 10 minutes." };
+  answers = [{ meals: [meal("2026-10-06", own)] }];
+  const done = await (await call("POST", "/generate", request)).json();
+  assert.deepEqual([done.planned, done.cookidoo], [1, true]);
+  // Without a Thermomix there is no Cookidoo search, so only one call.
+  assert.equal(asked.length, before + 1);
+  assert.match(asked.at(-1).body.system, /no Thermomix/);
+  assert.match(asked.at(-1).body.messages[0].content, /Oven, Air fryer\nNotes: small fryer/);
+  const week = await (await call("GET", "/meals?from=2026-10-06&to=2026-10-06")).json();
+  const saved = week.recipes.find((r) => r.name === "Air fryer salmon");
+  assert.deepEqual([saved.method, saved.servings, week.meals[0].recipeId], [own.method, 1, saved.id]);
+  const season = await (await call("GET", "/seasonal?date=2026-10-06")).json();
+  assert.deepEqual([season.picks, /Thermomix/.test(season.note)], [[], true]);
+  await call("DELETE", `/meals/${week.meals[0].id}`);
+  await call("DELETE", `/recipes/${saved.id}`);
+  await call("PUT", "/kitchen", { equipment: [], notes: "" });
+});
+
 test("a refused key costs nothing, and the monthly limit stops further calls", async () => {
   refuse = true;
   const refused = await (await call("POST", "/generate", request)).json();
   assert.match(refused.error, /refused your key/);
   refuse = false;
-  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.24");
+  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.30");
 
   // Each run costs 12 cents, and the second call of a run sets aside about 32, so some way under $1 it stops.
   let error;

@@ -23,6 +23,19 @@ import {
 } from "./meals";
 import { ensureSchema } from "./schema";
 import { seasonalPicks } from "./seasonal";
+import {
+  addStock,
+  confirmInput,
+  confirmScan,
+  deleteStock,
+  editStock,
+  listPhotoTimes,
+  listStock,
+  scanInput,
+  scanPhotos,
+  stockEdit,
+  stockInput,
+} from "./stock";
 import { date, parse, UserError } from "./validate";
 
 export type AppEnv = { Bindings: GenerateEnv & { ASSETS: Fetcher; APP_PASSPHRASE: string } };
@@ -110,6 +123,30 @@ api.put("/recipes/:id", async (c) => {
 });
 api.delete("/recipes/:id", async (c) => {
   await deleteRecipe(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
+
+// The fridge, freezer and cupboards. A scan only reads the photos; confirm saves what the user kept.
+api.use("/stock/*", requireSession);
+api.get("/stock", async (c) => {
+  const [items, photos, { ready, spent, limit }] = await Promise.all([listStock(c.env.DB), listPhotoTimes(c.env.DB), aiStatus(c.env)]);
+  return c.json({ items, photos, ai: { ready, spent, limit } });
+});
+api.post("/stock", async (c) => {
+  await addStock(c.env.DB, [parse(stockInput, await c.req.json().catch(() => null))]);
+  return c.json({ ok: true });
+});
+api.post("/stock/scan", async (c) => c.json(await scanPhotos(c.env, parse(scanInput, await c.req.json().catch(() => null)))));
+api.post("/stock/confirm", async (c) => {
+  await confirmScan(c.env.DB, parse(confirmInput, await c.req.json().catch(() => null)));
+  return c.json({ ok: true });
+});
+api.put("/stock/:id", async (c) => {
+  await editStock(c.env.DB, parse(stockEdit, await bodyWithId(c)));
+  return c.json({ ok: true });
+});
+api.delete("/stock/:id", async (c) => {
+  await deleteStock(c.env.DB, c.req.param("id"));
   return c.json({ ok: true });
 });
 

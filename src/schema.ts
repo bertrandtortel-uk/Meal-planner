@@ -78,6 +78,20 @@ const MIGRATIONS: string[][] = [
     `CREATE TABLE ai_usage (id TEXT PRIMARY KEY, month TEXT NOT NULL, cost REAL NOT NULL)`,
     `CREATE TABLE plan_targets (id INTEGER PRIMARY KEY CHECK (id = 1), kcal INTEGER, protein REAL)`,
   ],
+  // What is in the fridge, freezer and cupboards, and when each place was last photographed.
+  [
+    `CREATE TABLE stock_items (
+      id TEXT PRIMARY KEY,
+      place TEXT NOT NULL,
+      name TEXT NOT NULL COLLATE NOCASE,
+      amount TEXT NOT NULL DEFAULT '',
+      expires TEXT,
+      photo_at TEXT,
+      updated_at TEXT NOT NULL,
+      UNIQUE (place, name)
+    )`,
+    `CREATE TABLE stock_photos (place TEXT PRIMARY KEY, taken_at TEXT NOT NULL)`,
+  ],
   // Where each Cookidoo recipe's photo is.
   [`CREATE TABLE cookidoo_images (id TEXT PRIMARY KEY, image TEXT NOT NULL)`],
 ];

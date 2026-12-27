@@ -42,6 +42,8 @@ export async function aiStatus(env: AiEnv): Promise<{ ready: boolean; model: str
 type Ask<T extends z.ZodType> = {
   system: string;
   prompt: string;
+  /** JPEG files in base64, shown before the prompt. */
+  photos?: string[];
   /** The shape of the answer. */
   schema: T;
   maxTokens: number;
@@ -56,8 +58,9 @@ export async function askClaude<T extends z.ZodType>(env: AiEnv, ask: Ask<T>): P
   if (!env.ANTHROPIC_API_KEY) throw new UserError("Add your Claude API key first: see Settings.");
   const model = env.AI_MODEL;
   const limit = Number(env.AI_MONTHLY_LIMIT_USD) || 0;
-  // Three characters a token overstates the input, as it should here.
-  const most = dollars(model, (ask.system.length + ask.prompt.length) / 3, ask.maxTokens);
+  // Three characters a token overstates the input, as it should here. So does 5,000 tokens for one of the app's small photos.
+  const photos = ask.photos ?? [];
+  const most = dollars(model, (ask.system.length + ask.prompt.length) / 3 + photos.length * 5000, ask.maxTokens);
   const id = crypto.randomUUID();
   const reserved = await env.DB.prepare(
     `INSERT INTO ai_usage (id, month, cost) SELECT ?1, ?2, ?3
@@ -83,7 +86,17 @@ export async function askClaude<T extends z.ZodType>(env: AiEnv, ask: Ask<T>): P
       model,
       max_tokens: ask.maxTokens,
       system: ask.system,
-      messages: [{ role: "user", content: ask.prompt }],
+      messages: [
+        {
+          role: "user",
+          content: photos.length
+            ? [
+                ...photos.map((data) => ({ type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data } })),
+                { type: "text" as const, text: ask.prompt },
+              ]
+            : ask.prompt,
+        },
+      ],
       output_config: { effort: ask.effort, format: { type: format.type, schema: format.schema } },
       // If the model declines, another one answers in the same request.
       betas: ["server-side-fallback-2026-07-01"],
@@ -110,8 +123,8 @@ export async function askClaude<T extends z.ZodType>(env: AiEnv, ask: Ask<T>): P
   );
   await env.DB.prepare("UPDATE ai_usage SET cost = ? WHERE id = ?").bind(cost, id).run();
 
-  if (response.stop_reason === "refusal") throw new UserError("Claude declined to answer that. Check your preferences text.");
-  if (response.stop_reason === "max_tokens") throw new UserError("The answer was too long. Plan fewer meals at once.");
+  if (response.stop_reason === "refusal") throw new UserError(photos.length ? "Claude declined to read that photo." : "Claude declined to answer that. Check your preferences text.");
+  if (response.stop_reason === "max_tokens") throw new UserError(photos.length ? "There was too much to list. Send fewer photos." : "The answer was too long. Plan fewer meals at once.");
   const text = response.content.findLast((block) => block.type === "text")?.text;
   try {
     if (response.stop_reason !== "end_turn" || !text) throw new Error(`stopped: ${response.stop_reason}`);

@@ -2,9 +2,8 @@
 import {
   $, api, attempt, el, formatDate, localToday, onConfirmedClick, readNumber, say, show, span,
 } from "./common.js";
+import { openPlanButton } from "./generate.js";
 
-const ASK =
-  "Plan my meals for next week in Meal Planner. Use my goal and targets from Fit Feeder, and Cookidoo recipes where you can.";
 const MAIN_MEALS = ["Breakfast", "Lunch", "Dinner"];
 const MEAL_ORDER = [...MAIN_MEALS, "Snack"];
 
@@ -112,7 +111,11 @@ function renderWeek() {
     ),
   );
   $("meal-days").replaceChildren(...dates.map((date) => daySection(date, days.get(date) ?? [])));
-  $("plan-empty").hidden = data.meals.length > 0;
+  const reload = async () => {
+    await load();
+    renderWeek();
+  };
+  openPlanButton(start, addDays(start, 6), reload);
 }
 
 async function load() {
@@ -355,15 +358,6 @@ $("preferences-form").addEventListener("submit", async (event) => {
     say("preferences-message", "Saved.");
   });
   $("preferences-save").disabled = false;
-});
-
-$("plan-ask").addEventListener("click", async () => {
-  try {
-    await navigator.clipboard.writeText(ASK);
-    say("week-message", "Copied. Paste it into a chat with Claude.");
-  } catch {
-    say("week-message", `Ask Claude: “${ASK}”`);
-  }
 });
 
 $("week-before").addEventListener("click", () => changeWeek(-7));

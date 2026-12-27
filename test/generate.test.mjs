@@ -1,0 +1,166 @@
+// The Plan button, run against stand-ins for the Claude API and Cookidoo. Neither real service is called.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, before, test } from "node:test";
+
+const PORT = 8793;
+const FAKE = "http://localhost:8792";
+const BASE = `http://localhost:${PORT}/api`;
+const PASSPHRASE = "test-passphrase-123";
+const asked = [];
+let worker, fake, dir, cookie, answers, refuse;
+
+async function standIn(req, res) {
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  const url = new URL(req.url, FAKE);
+  const send = (status, value) => {
+    res.writeHead(status, { "Content-Type": "application/json", "x-should-retry": "false" });
+    res.end(JSON.stringify(value));
+  };
+  if (url.pathname === "/v1/messages") {
+    asked.push({ auth: req.headers.authorization ?? req.headers["x-api-key"], body: JSON.parse(body) });
+    if (refuse) return send(401, { type: "error", error: { type: "authentication_error", message: "bad key" } });
+    return send(200, {
+      id: "msg_1",
+      type: "message",
+      role: "assistant",
+      model: "claude-opus-5-6",
+      content: [{ type: "text", text: JSON.stringify(answers.shift()) }],
+      stop_reason: "end_turn",
+      usage: { input_tokens: 5000, output_tokens: 2000 },
+    });
+  }
+  if (url.pathname.endsWith("/.well-known/home")) {
+    const href = url.pathname.startsWith("/search") ? ["search:home", "/search/{lang}"] : ["recipe:details", "/recipes/recipe/{lang}/{id}"];
+    return send(200, { _links: { [href[0]]: { href: href[1] } } });
+  }
+  if (url.pathname === "/search/en") return send(200, { data: [{ id: "r1", title: "Leek soup" }] });
+  if (url.pathname === "/recipes/recipe/en-GB/r1") {
+    return send(200, {
+      id: "r1",
+      title: "Leek soup",
+      servingSize: { quantity: { value: 4 } },
+      recipeIngredientGroups: [{ recipeIngredients: [{ ingredientNotation: "leeks", quantity: { value: 3 } }] }],
+      nutritionGroups: [{ recipeNutritions: [{ nutritions: [{ type: "kcal", number: 310 }] }] }],
+    });
+  }
+  send(404, {});
+}
+
+const call = (method, path, body) =>
+  fetch(BASE + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...(cookie && { cookie }) },
+    body: body && JSON.stringify(body),
+  });
+
+async function start(vars) {
+  dir = await mkdtemp(join(tmpdir(), "generate-"));
+  worker = spawn(
+    "node_modules/.bin/wrangler",
+    ["dev", "--port", String(PORT), "--persist-to", dir, ...Object.entries(vars).flatMap(([k, v]) => ["--var", `${k}:${v}`])],
+    { stdio: "ignore", detached: true },
+  );
+  for (let i = 0; i < 120; i++) {
+    try {
+      cookie = undefined;
+      const response = await call("POST", "/login", { passphrase: PASSPHRASE });
+      cookie = response.headers.get("set-cookie").split(";")[0];
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+  throw new Error("wrangler dev did not start");
+}
+
+before(async () => {
+  fake = createServer(standIn).listen(8792);
+  await start({
+    APP_PASSPHRASE: PASSPHRASE,
+    ANTHROPIC_API_KEY: "sk-test",
+    ANTHROPIC_BASE_URL: FAKE,
+    COOKIDOO_URL: FAKE,
+    AI_MONTHLY_LIMIT_USD: "1",
+  });
+});
+
+after(async () => {
+  process.kill(-worker.pid);
+  fake.close();
+  await rm(dir, { recursive: true, force: true });
+});
+
+const request = { from: "2026-10-05", to: "2026-10-06", meals: ["Dinner"], kcal: 2200, protein: 150 };
+const meal = (date, extra) => ({
+  date,
+  meal: "Dinner",
+  from: "cookidoo",
+  recipe: "r1",
+  title: "ignored",
+  kcal: 999,
+  protein: 25,
+  ingredients: "",
+  note: "",
+  ...extra,
+});
+
+test("fills the empty meals from real recipes and counts the cost", async () => {
+  await call("PUT", "/meals/11111111-1111-4111-8111-111111111111", { date: "2026-10-05", meal: "Lunch", title: "Mine" });
+  answers = [
+    { searches: ["leek soup"] },
+    // A made-up recipe id and a meal that was not asked for are both left out.
+    { meals: [meal("2026-10-05"), meal("2026-10-06", { recipe: "r999" }), meal("2026-10-09")] },
+  ];
+  const done = await (await call("POST", "/generate", request)).json();
+  assert.deepEqual([done.planned, done.wanted, done.cookidoo], [1, 2, true]);
+  assert.equal(done.cost.toFixed(2), "0.12");
+  assert.match(asked[0].auth, /sk-test$/);
+  assert.equal(asked[0].body.fallbacks, "default");
+  assert.match(asked[1].body.messages[0].content, /3 leeks/);
+
+  const week = await (await call("GET", "/meals?from=2026-10-05&to=2026-10-06")).json();
+  assert.deepEqual(week.meals.map((m) => [m.meal, m.title, m.kcal, m.protein, m.source]), [
+    ["Lunch", "Mine", null, null, "app"],
+    ["Dinner", "Leek soup", 310, 25, "claude"],
+  ]);
+  assert.equal(week.recipes[0].url, `${FAKE}/recipes/recipe/en-GB/r1`);
+  const status = await (await call("GET", "/generate")).json();
+  assert.deepEqual([status.ready, status.spent.toFixed(2), status.targets.kcal], [true, "0.12", 2200]);
+});
+
+test("a refused key costs nothing, and the monthly limit stops further calls", async () => {
+  refuse = true;
+  const refused = await (await call("POST", "/generate", request)).json();
+  assert.match(refused.error, /refused your key/);
+  refuse = false;
+  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.12");
+
+  // Each run costs 12 cents, and the second call of a run sets aside about 32, so some way under $1 it stops.
+  let error;
+  for (let i = 0; i < 12 && !error; i++) {
+    answers = [{ searches: [] }, { meals: [meal("2026-10-06", { from: "own", recipe: "", title: "Toast" })] }];
+    const done = await (await call("POST", "/generate", request)).json();
+    error = done.error;
+    const week = await (await call("GET", "/meals?from=2026-10-06&to=2026-10-06")).json();
+    for (const m of week.meals) await call("DELETE", `/meals/${m.id}`);
+  }
+  assert.match(error, /limit of \$1\.00/);
+  assert.ok((await (await call("GET", "/generate")).json()).spent <= 1);
+});
+
+test("the button is off without a key", async () => {
+  process.kill(-worker.pid);
+  await rm(dir, { recursive: true, force: true });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await start({ APP_PASSPHRASE: PASSPHRASE, ANTHROPIC_BASE_URL: FAKE });
+  const before = asked.length;
+  assert.equal((await (await call("GET", "/generate")).json()).ready, false);
+  assert.match((await (await call("POST", "/generate", request)).json()).error, /API key/);
+  assert.equal(asked.length, before);
+});

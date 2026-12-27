@@ -54,6 +54,11 @@ const MIGRATIONS: string[][] = [
       blocked_until INTEGER NOT NULL
     )`,
   ],
+  // The Plan button: what each Claude API call cost, for the monthly limit, and the daily targets it plans to.
+  [
+    `CREATE TABLE ai_usage (id TEXT PRIMARY KEY, month TEXT NOT NULL, cost REAL NOT NULL)`,
+    `CREATE TABLE plan_targets (id INTEGER PRIMARY KEY CHECK (id = 1), kcal INTEGER, protein REAL)`,
+  ],
 ];
 
 let ready: Promise<void> | undefined;

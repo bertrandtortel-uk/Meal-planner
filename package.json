@@ -9,6 +9,7 @@
     "deploy": "wrangler deploy"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@modelcontextprotocol/server": "^2.6.0",
     "basketeer": "0.6.0",
     "hono": "^5.0.5",

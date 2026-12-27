@@ -32,12 +32,29 @@
       <button class="icon" id="week-after" aria-label="Week after">›</button>
     </div>
     <nav class="strip" id="week-strip" aria-label="Days"></nav>
-    <div class="hero" id="plan-empty" hidden>
-      <h2>Nothing planned yet</h2>
-      <p>Ask Claude in a chat to plan the week, or add meals yourself below.</p>
-      <button class="primary" id="plan-ask">Copy what to ask</button>
-    </div>
     <p class="message" id="week-message" role="status"></p>
+    <div class="hero" id="plan-block" hidden>
+      <h2>Plan with Claude</h2>
+      <p id="plan-hint"></p>
+      <form id="plan-form" novalidate>
+        <button class="primary" id="plan-go">Plan the empty meals</button>
+        <details>
+          <summary><span>Meals and daily targets</span><span class="side"></span></summary>
+          <div class="chips" id="plan-meals">
+            <button type="button" aria-pressed="true">Breakfast</button>
+            <button type="button" aria-pressed="true">Lunch</button>
+            <button type="button" aria-pressed="true">Dinner</button>
+            <button type="button" aria-pressed="false">Snack</button>
+          </div>
+          <div class="fields">
+            <div><label for="plan-kcal">Calories a day</label><input id="plan-kcal" inputmode="numeric" autocomplete="off"></div>
+            <div><label for="plan-protein">Protein a day, g</label><input id="plan-protein" inputmode="decimal" autocomplete="off"></div>
+          </div>
+        </details>
+      </form>
+      <button class="primary" id="plan-ask" hidden>Copy what to ask</button>
+      <p class="message" id="plan-message" role="status"></p>
+    </div>
     <div id="meal-days"></div>
     <details id="meal-preferences">
       <summary><span>What to plan around</span><span class="side"></span></summary>
@@ -152,6 +169,19 @@
     <button class="primary" id="create-key">Create key</button>
     <button class="quiet danger" id="delete-key" hidden>Disconnect Claude</button>
     <p class="message" id="claude-message" role="status"></p>
+    <h2>Plan button (Claude API)</h2>
+    <p id="api-status"></p>
+    <details>
+      <summary><span>How to set it up</span><span class="side"></span></summary>
+      <p class="hint">The Claude API is paid by use, separately from a Claude subscription.</p>
+      <ol class="hint">
+        <li>At platform.claude.com, sign in, add a little credit under Billing, and set a monthly spend limit under Limits.</li>
+        <li>Under API keys, create a key and copy it. Never paste it into a chat.</li>
+        <li>At dash.cloudflare.com, open Workers &amp; Pages, then meal-planner, Settings, Variables and Secrets.</li>
+        <li>Add a variable of type Secret, named ANTHROPIC_API_KEY, paste the key, and deploy.</li>
+      </ol>
+      <p class="hint">To switch it off, delete that secret.</p>
+    </details>
     <button class="quiet centred" id="sign-out">Sign out</button>
   </main>
 

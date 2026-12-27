@@ -399,8 +399,8 @@ function foodName(line) {
   return line
     .replace(/\(.*?\)/g, "")
     .split(",")[0]
-    .replace(/^[-•*\s]*(?:[\d½¼¾⅓⅔.\/–-]+\s*(?:x\s*)?)?/i, "")
-    .replace(new RegExp(`^(?:(?:small|medium|large|heaped|level)\\s+)?(?:(?:${UNITS})\\b\\.?\\s*)?(?:of\\s+)?`, "i"), "")
+    .replace(/^[-•*\s]*(?:[\d½¼¾⅓⅔.\/–-]+\s*(?:x\s*)?)*/i, "")
+    .replace(new RegExp(`^(?:(?:small|medium|large|heaped|level)\\s+)?(?:(?:${UNITS})\\b\\.?\\s*)*(?:of\\s+)?`, "i"), "")
     .replace(/^(?:(?:bulbs?|fresh|dried|ground)\s+(?:of\s+)?)+|\s+bulbs?$/gi, "")
     .trim()
     .slice(0, 80);

@@ -20,6 +20,7 @@ import {
   recipeInput,
 } from "./meals";
 import { inSeason, liked } from "./seasonal";
+import { listSomeday } from "./someday";
 import { describeStock, listStock } from "./stock";
 import { date, UserError } from "./validate";
 
@@ -37,8 +38,24 @@ const targets = z.object({
   protein: nutrients.protein.nullable().default(null),
 });
 
+export const WISHES = ["Quick", "Healthy", "High protein", "Use up stock", "From one day list"] as const;
+const DAY_KINDS = {
+  quick: "quick, 30 minutes or less in all",
+  cook: "they have time to cook: something more involved is welcome",
+  out: "out for dinner",
+} as const;
+
 export const generateInput = z
-  .object({ from: date, to: date, meals: z.array(z.enum(MEALS)).min(1, "Choose at least one meal."), ...targets.shape })
+  .object({
+    from: date,
+    to: date,
+    meals: z.array(z.enum(MEALS)).min(1, "Choose at least one meal."),
+    ...targets.shape,
+    /** What they want of this week, and of single days. */
+    wishes: z.array(z.enum(WISHES)).default([]),
+    note: z.string().trim().max(500, "Keep the note under 500 characters.").default(""),
+    days: z.record(date, z.enum(["quick", "cook", "out"])).default({}),
+  })
   .refine((v) => v.from <= v.to && addDays(v.from, 6) >= v.to, "Plan at most a week at a time.");
 
 export async function getTargets(db: D1Database): Promise<z.output<typeof targets>> {
@@ -79,6 +96,7 @@ const weekPlan = z.object({
         .string()
         .describe("Only for own dishes that are cooked: a few short steps naming the equipment and settings. Otherwise empty"),
       note: z.string().describe("Short, or empty"),
+      minutes: z.number().optional().describe("Only for own: total time, preparation included"),
     }),
   ),
 });
@@ -116,7 +134,7 @@ async function findRecipes(env: CookidooEnv, searches: string[]): Promise<Found[
 export type Generated = { planned: number; wanted: number; cost: number; cookidoo: boolean };
 
 export async function generatePlan(env: GenerateEnv, input: z.output<typeof generateInput>): Promise<Generated> {
-  const { from, to, meals } = input;
+  const { from, to, meals, wishes, note, days } = input;
   await env.DB.prepare(
     `INSERT INTO plan_targets (id, kcal, protein) VALUES (1, ?, ?)
      ON CONFLICT (id) DO UPDATE SET kcal = excluded.kcal, protein = excluded.protein`,
@@ -124,13 +142,14 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     .bind(input.kcal, input.protein)
     .run();
 
-  const [nearby, allSaved, preferences, disliked, stock, kitchen] = await Promise.all([
+  const [nearby, allSaved, preferences, disliked, stock, kitchen, someday] = await Promise.all([
     listPlan(env.DB, addDays(from, -14), to),
     listRecipes(env.DB),
     getPreferences(env.DB),
     listDislikes(env.DB),
     listStock(env.DB),
     getKitchen(env.DB),
+    listSomeday(env.DB),
   ]);
   const thermomix = hasThermomix(kitchen);
   // Without a Thermomix, a saved Cookidoo recipe cannot be followed.
@@ -144,7 +163,10 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
   const taken = new Set(nearby.map((m) => `${m.date} ${m.meal}`));
   const slots: { date: string; meal: (typeof MEALS)[number] }[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
-    for (const meal of MEALS) if (meals.includes(meal) && !taken.has(`${day} ${meal}`)) slots.push({ date: day, meal });
+    for (const meal of MEALS) {
+      if (!meals.includes(meal) || taken.has(`${day} ${meal}`) || (meal === "Dinner" && days[day] === "out")) continue;
+      slots.push({ date: day, meal });
+    }
   }
   if (!slots.length) throw new UserError("Those meals are all planned already. Remove one to have it planned again.");
 
@@ -158,6 +180,16 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
       `The meals to fill are only part of a day if a main meal is not among them: leave room for it.`,
     `Foods they did not like, never to be served: ${named("ingredient")}\nDishes they did not like: ${named("recipe")}`,
     `In season in the UK, to favour where it suits: ${[...season.vegetables, ...season.fruit].join(", ")}`,
+    `Saved recipes they want to try one day (work in one or two where they fit): ${
+      saved.filter((r) => someday.includes(r.id)).map((r) => r.name).join("; ") || "none"
+    }`,
+    `What they want this week: ${[...wishes, note].filter(Boolean).join("; ") || "nothing special"}`,
+    `Particular days:\n${
+      Object.entries(days)
+        .filter(([day]) => day >= from && day <= to)
+        .map(([day, kind]) => `${day} (${weekday(day)}): ${DAY_KINDS[kind]}`)
+        .join("\n") || "none"
+    }`,
     `To fill:\n${slots.map((s) => `${s.date} (${weekday(s.date)}) ${s.meal}`).join("\n")}`,
     `Already planned around these dates:\n${nearby.map((m) => `${m.date} ${m.meal}: ${m.title}`).join("\n") || "nothing"}`,
     `Their saved recipes:\n${
@@ -171,7 +203,7 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
   if (thermomix) {
     const first = await askClaude(env, {
       system: system(kitchen),
-      prompt: `${household}\n\nChoose what to search Cookidoo for, to find recipes for the meals that suit the Thermomix.`,
+      prompt: `${household}\n\nChoose what to search Cookidoo for, to find recipes that fit what they want, for the meals that suit the Thermomix.`,
       schema: searchPlan,
       maxTokens: 4000,
       effort: "low",
@@ -253,6 +285,7 @@ async function save(
           id: crypto.randomUUID(),
           name,
           servings: 1,
+          minutes: m.minutes ? Math.max(1, whole(m.minutes, 1440)) : null,
           kcal: whole(m.kcal, 10_000),
           protein: whole(m.protein, 1000),
           ingredients: m.ingredients.slice(0, 3000),

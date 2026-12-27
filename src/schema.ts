@@ -96,6 +96,8 @@ const MIGRATIONS: string[][] = [
   [`CREATE TABLE cookidoo_images (id TEXT PRIMARY KEY, image TEXT NOT NULL)`],
   // What the user can cook with.
   [`CREATE TABLE kitchen (id INTEGER PRIMARY KEY CHECK (id = 1), equipment TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')`],
+  // Recipes saved to try one day.
+  [`CREATE TABLE someday (recipe_id TEXT PRIMARY KEY REFERENCES recipes (id) ON DELETE CASCADE, added_at TEXT NOT NULL)`],
 ];
 
 let ready: Promise<void> | undefined;

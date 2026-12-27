@@ -18,6 +18,7 @@ import {
   recipeInput,
 } from "./meals";
 import { addStock, listPhotoTimes, listStock, PLACES, removeStockByName, stockInput } from "./stock";
+import { addSomeday, listSomeday } from "./someday";
 import { registerTescoTools } from "./tesco";
 import { date, parse, UserError } from "./validate";
 
@@ -31,6 +32,8 @@ const INSTRUCTIONS = [
   "get_meal_plan lists what they did not like after eating it, under disliked: never plan a disliked recipe or a near copy of it, leave disliked foods out, and use the notes to judge what to suggest instead. When they say they did not like something, save it with save_dislikes.",
   "get_stock lists what is in their fridge, freezer and cupboards, with when each was last seen and any expiry date: use what expires soon first, and treat old entries with caution. When they tell you what they have, or send you photos of it, save it with save_stock; when something is used up, remove_stock.",
   "Favour vegetables and fruit in season in the UK: get_seasonal_picks lists them.",
+  "get_meal_plan lists saved_for_one_day: recipes they want to try some time. Work one in when it fits the season, their stock and the time they have. When they want to keep a recipe for one day, save it with save_recipes and one_day true.",
+  "A recipe's minutes are the whole time, preparation included.",
   "Keep meal plans and recipes here, not in Fit Feeder. When the user says they ate something, log it with Fit Feeder's add_food.",
 ].join(" ");
 
@@ -63,7 +66,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
     {
       title: "Get meal plan",
       description:
-        "Returns what you need to plan meals: the user's kitchen equipment, their food preferences, the foods and recipes they did not like after eating them, what they want to use or cook soon, the names of their saved recipes, and the meals planned in a date range. kcal and protein are for one person. A meal with source app was put in by the user. Use get_recipes for ingredients. Their goal and daily targets are not here: get those from Fit Feeder's get_goal.",
+        "Returns what you need to plan meals: the user's kitchen equipment, their food preferences, the foods and recipes they did not like after eating them, what they want to use or cook soon, the recipes they saved to try one day, the names of their saved recipes, and the meals planned in a date range. kcal and protein are for one person. A meal with source app was put in by the user. Use get_recipes for ingredients. Their goal and daily targets are not here: get those from Fit Feeder's get_goal.",
       inputSchema: z.object({
         from: date.optional().describe("First date, YYYY-MM-DD"),
         to: date.optional().describe("Last date, YYYY-MM-DD"),
@@ -71,12 +74,13 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
       annotations: READ,
     },
     async ({ from, to }) => {
-      const [{ preferences, toUse }, recipes, meals, dislikes, kitchen] = await Promise.all([
+      const [{ preferences, toUse }, recipes, meals, dislikes, kitchen, someday] = await Promise.all([
         getPreferences(env.DB),
         listRecipes(env.DB),
         listPlan(env.DB, from, to),
         listDislikes(env.DB),
         getKitchen(env.DB),
+        listSomeday(env.DB),
       ]);
       const disliked = (kind: string) =>
         dislikes.filter((d) => d.kind === kind).map(({ name, note, dish }) => ({ name, note, eaten_in: dish }));
@@ -87,6 +91,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
         preferences,
         disliked: dislikes.length ? { foods: disliked("ingredient"), recipes: disliked("recipe") } : null,
         to_use_or_cook_soon: toUse,
+        saved_for_one_day: recipes.filter((r) => someday.includes(r.id)).map((r) => r.name),
         saved_recipes: recipes.map(({ name, kcal, protein, minutes }) => ({ name, kcal, protein, minutes })),
         meals: meals.map(({ date, meal, title, kcal, protein, note, source }) => ({
           date,
@@ -132,11 +137,12 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
               name: recipeFields.name,
               url: recipeFields.url,
               servings: recipeFields.servings.describe("How many the ingredients make"),
-              minutes: recipeFields.minutes,
+              minutes: recipeFields.minutes.describe("Total time, preparation included"),
               kcal: recipeFields.kcal.describe("Per serving"),
               protein: recipeFields.protein.describe("Grams per serving"),
               ingredients: recipeFields.ingredients.describe("One a line, with amounts"),
               method: recipeFields.method.describe("Short steps, only for a recipe with no link"),
+              one_day: z.boolean().optional().describe("Put it on their list of things to try one day"),
             }),
           )
           .min(1)
@@ -149,6 +155,10 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
         const lines: string[] = [];
         for (const recipe of recipes) {
           lines.push(await mergeRecipe(env.DB, parse(recipeInput, { ...recipe, id: crypto.randomUUID() })));
+          if (recipe.one_day) {
+            const kept = (await listRecipes(env.DB)).find((r) => r.name.toLowerCase() === recipe.name.toLowerCase());
+            if (kept) await addSomeday(env.DB, kept.id);
+          }
         }
         return lines.join("\n");
       }),
@@ -262,7 +272,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
     {
       title: "Get seasonal picks",
       description:
-        "Returns the vegetables and fruit in season in the UK for a week, and the Cookidoo recipes the app recommends for that week. The same picks show on the Week tab.",
+        "Returns the vegetables and fruit in season in the UK for a week, and the Cookidoo recipes the app recommends for that week. The same picks show on the Recipes tab.",
       inputSchema: z.object({ date: date.describe("Any date in the week, YYYY-MM-DD") }),
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

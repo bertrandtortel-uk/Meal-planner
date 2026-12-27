@@ -148,6 +148,19 @@ test("dislikes and the season reach Claude, and a disliked food is never planned
   await call("DELETE", "/dislikes?kind=ingredient&name=leek");
 });
 
+test("what is wanted of the week and of single days reaches Claude, and a night out has no dinner", async () => {
+  answers = [{ searches: [] }, { meals: [meal("2026-10-06", { from: "own", recipe: "", title: "Toast" })] }];
+  const wanted = { ...request, wishes: ["Quick"], note: "friends on Tuesday", days: { "2026-10-05": "out", "2026-10-06": "cook" } };
+  const done = await (await call("POST", "/generate", wanted)).json();
+  assert.deepEqual([done.planned, done.wanted], [1, 1]);
+  const prompt = asked.at(-1).body.messages[0].content;
+  assert.match(prompt, /What they want this week: Quick; friends on Tuesday/);
+  assert.match(prompt, /2026-10-06 \(Tuesday\): they have time to cook/);
+  assert.doesNotMatch(prompt, /2026-10-05 \(Monday\) Dinner/);
+  const week = await (await call("GET", "/meals?from=2026-10-06&to=2026-10-06")).json();
+  for (const m of week.meals) await call("DELETE", `/meals/${m.id}`);
+});
+
 test("the kitchen decides how dishes are chosen, and a dish of Claude's own keeps its method", async () => {
   await call("PUT", "/kitchen", { equipment: ["Oven", "Air fryer"], notes: "small fryer" });
   const before = asked.length;
@@ -174,7 +187,7 @@ test("a refused key costs nothing, and the monthly limit stops further calls", a
   const refused = await (await call("POST", "/generate", request)).json();
   assert.match(refused.error, /refused your key/);
   refuse = false;
-  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.30");
+  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.42");
 
   // Each run costs 12 cents, and the second call of a run sets aside about 32, so some way under $1 it stops.
   let error;

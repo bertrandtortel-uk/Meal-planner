@@ -1,21 +1,22 @@
 // The week's plan, one planned meal, and saved recipes.
 import {
-  $, api, attempt, el, formatDate, localToday, onConfirmedClick, readNumber, say, show, span,
+  $, api, attempt, currentTab, el, formatDate, localToday, onConfirmedClick, readNumber, say, show, span,
 } from "./common.js";
+import { badges } from "./dish.js";
+import { keepRecipe, openRecipes } from "./recipes.js";
 import { openPlanButton } from "./generate.js";
 import { isCookidoo, photo } from "./photos.js";
 
 const MAIN_MEALS = ["Breakfast", "Lunch", "Dinner"];
 const MEAL_ORDER = [...MAIN_MEALS, "Snack"];
 
-let data = { meals: [], recipes: [], preferences: {}, dislikes: [] };
+let data = { meals: [], recipes: [], preferences: {}, dislikes: [], someday: [] };
 let weekStart = null; // the Monday shown, or null for this week
 let meal = null; // the planned meal on screen, or null when adding
 let mealId; // stays the same until a save succeeds, so a retry cannot duplicate it
 let recipe = null; // the recipe on screen, or null when adding
 let recipeId;
 let disliking = null; // the dish being disliked: its name and ingredient lines, and the screen to go back to
-const filters = new Set();
 
 const whole = (number) => Math.round(number).toLocaleString("en-GB");
 
@@ -41,19 +42,19 @@ function dayTotal(meals) {
 }
 
 /** A card: a photo, a small label, a name, and a line of details. */
-function tile(recipe, label, main, detail, onclick) {
+function tile(recipe, label, main, detail, onclick, facts = recipe) {
   return el(
     "button",
     { type: "button", className: "tile", onclick },
     photo(recipe),
-    el("span", { className: "text" }, label && span("label", label), span("main", main), detail && span("detail", detail)),
+    el("span", { className: "text" }, label && span("label", label), span("main", main), detail && span("detail", detail), facts && badges(facts)),
   );
 }
 
 function mealTile(m) {
   const saved = savedRecipe(m.recipeId);
-  const detail = [figures(m), saved?.minutes && `${saved.minutes} min`, m.note];
-  return tile(saved, m.meal, m.title, detail.filter(Boolean).join(" · "), () => openMeal(m));
+  const facts = { ...(saved ?? { ingredients: m.ingredients }), kcal: m.kcal, protein: m.protein };
+  return tile(saved, m.meal, m.title, [figures(m), m.note].filter(Boolean).join(" · "), () => openMeal(m), facts);
 }
 
 /** One day: its meals, then a button for each main meal still empty. */
@@ -92,6 +93,8 @@ function renderWeek() {
   $("week-title").textContent =
     start === thisWeek ? "This week" : start === addDays(thisWeek, 7) ? "Next week" : `Week of ${formatDate(start)}`;
   const short = { day: "numeric", month: "short" };
+  $("week-this").setAttribute("aria-pressed", String(start === thisWeek));
+  $("week-next").setAttribute("aria-pressed", String(start === addDays(thisWeek, 7)));
   $("week-range").textContent = `${day(start, short)} – ${day(addDays(start, 6), short)}`;
   const days = Map.groupBy(data.meals, (m) => m.date);
   const dates = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(start, i));
@@ -135,11 +138,12 @@ export async function openWeek(message = "") {
   show("week");
 }
 
-const back = () => attempt("week-message", () => openWeek());
+const back = () =>
+  currentTab() === "recipes" ? attempt("recipes-message", openRecipes) : attempt("week-message", () => openWeek());
 
-async function changeWeek(days) {
+async function changeWeek(days, to) {
   const previous = weekStart;
-  weekStart = addDays(currentStart(), days);
+  weekStart = to ?? addDays(currentStart(), days);
   const worked = await attempt("week-message", async () => {
     await load();
     renderWeek();
@@ -284,55 +288,59 @@ onConfirmedClick($("meal-delete"), () => "Tap again to remove", () =>
   changeMeal(() => api("DELETE", `/meals/${meal.id}`), "Removed from the plan."),
 );
 
-const matches = {
-  cookidoo: isCookidoo,
-  quick: (r) => r.minutes !== null && r.minutes <= 30,
-  protein: (r) => r.protein !== null && r.protein >= 30,
-};
-
-function renderRecipes(message = "") {
-  const wanted = $("recipe-search").value.trim().toLowerCase();
-  const found = data.recipes.filter(
-    (r) => `${r.name}\n${r.ingredients}`.toLowerCase().includes(wanted) && [...filters].every((f) => matches[f](r)),
-  );
-  $("recipe-list").replaceChildren(
-    ...found.map((r) => {
-      const detail = [r.kcal !== null && `${whole(r.kcal)} kcal`, r.minutes && `${r.minutes} min`].filter(Boolean).join(" · ");
-      const label = dislikedDish(r.name) ? "Didn't like" : isCookidoo(r) ? "Cookidoo" : "";
-      return el("li", {}, tile(r, label, r.name, detail, () => openRecipe(r)));
-    }),
-  );
-  const none = data.recipes.length
-    ? "No recipe matches."
-    : "No recipes yet. Ask Claude to find some, or save one by its name and link.";
-  say("recipes-message", message || (found.length ? "" : none));
+/** Reads a dish from the Recipes tab. It may not be saved yet. */
+export async function openIdea(dish) {
+  await load();
+  openRecipe(dish.id ? (savedRecipe(dish.id) ?? dish) : dish);
 }
 
-/** The saved recipes as they are now, for screens in other files. */
-export const savedRecipes = () => data.recipes;
-
-/** Opens the form for a new meal with a saved recipe already chosen. */
-export async function planRecipe(savedId) {
+/** Opens a new meal for today with the dish chosen, saving it as a recipe first if need be. */
+export async function planIdea(dish) {
   await load();
-  openMeal(null, { recipeId: savedId });
-}
-
-export { currentStart as shownWeek };
-
-export async function openRecipes(message = "") {
-  await load();
-  renderRecipes(typeof message === "string" ? message : "");
-  show("recipes");
+  let id = data.recipes.find((r) => r.name.toLowerCase() === dish.name.toLowerCase())?.id;
+  if (!id) {
+    id = await keepRecipe(dish);
+    await load();
+  }
+  openMeal(null, { recipeId: id, date: localToday() });
 }
 
 function openRecipe(saved) {
   recipe = saved;
   $("recipe-title").textContent = saved.name;
   $("recipe-view").replaceChildren(
-    ...[isCookidoo(saved) && photo(saved, "large"), recipeFacts(saved, saved), ...cooking(saved, saved.ingredients)].filter(Boolean),
+    ...[isCookidoo(saved) && photo(saved, "large"), badges(saved), recipeFacts(saved, saved), ...cooking(saved, saved.ingredients)].filter(Boolean),
   );
+  // A dish that is not saved yet can be planned or kept, but not changed.
+  $("recipe-change").hidden = !saved.id;
+  $("recipe-dislike").hidden = !saved.id;
+  drawOneDay();
+  say("recipe-view-message", "");
   show("recipe");
 }
+
+function drawOneDay() {
+  $("recipe-oneday").textContent = data.someday.includes(recipe.id) ? "♥ On your one day list · remove" : "♡ Save for one day";
+}
+
+async function toggleOneDay() {
+  $("recipe-oneday").disabled = true;
+  await attempt("recipe-view-message", async () => {
+    if (data.someday.includes(recipe.id)) {
+      await api("DELETE", `/someday/${recipe.id}`);
+      await load();
+      drawOneDay();
+    } else {
+      const id = recipe.id ?? (await keepRecipe(recipe));
+      await api("PUT", `/someday/${id}`);
+      await load();
+      openRecipe(savedRecipe(id));
+    }
+  });
+  $("recipe-oneday").disabled = false;
+}
+
+const leaveRecipe = () => attempt("recipes-message", openRecipes);
 
 const RECIPE_TEXT = ["name", "url", "ingredients", "method"];
 const RECIPE_NUMBERS = ["servings", "minutes", "kcal", "protein"];
@@ -389,20 +397,15 @@ $("week-before").addEventListener("click", () => changeWeek(-7));
 $("week-after").addEventListener("click", () => changeWeek(7));
 $("meal-back").addEventListener("click", back);
 $("new-recipe").addEventListener("click", () => editRecipe(null));
-$("recipe-back").addEventListener("click", () => renderRecipes() ?? show("recipes"));
+$("recipe-back").addEventListener("click", leaveRecipe);
+$("recipe-oneday").addEventListener("click", toggleOneDay);
 $("recipe-edit-back").addEventListener("click", () => (recipe ? openRecipe(recipe) : show("recipes")));
 $("recipe-change").addEventListener("click", () => editRecipe(recipe));
-$("recipe-plan").addEventListener("click", () => openMeal(null, { recipeId: recipe.id }));
-$("recipe-search").addEventListener("input", () => renderRecipes());
-for (const button of document.querySelectorAll("#recipe-filters button")) {
-  button.addEventListener("click", () => {
-    const on = button.getAttribute("aria-pressed") !== "true";
-    button.setAttribute("aria-pressed", String(on));
-    filters[on ? "add" : "delete"](button.dataset.filter);
-    renderRecipes();
-  });
-}
-
+$("recipe-plan").addEventListener("click", () =>
+  recipe.id ? openMeal(null, { recipeId: recipe.id }) : attempt("recipe-view-message", () => planIdea(recipe)),
+);
+$("week-this").addEventListener("click", () => changeWeek(0, mondayOf(localToday())));
+$("week-next").addEventListener("click", () => changeWeek(0, addDays(mondayOf(localToday()), 7)));
 // What was not liked after eating it.
 
 const UNITS =
@@ -469,8 +472,7 @@ $("dislike-form").addEventListener("submit", async (event) => {
     show(from);
     const done = "Noted. Find it under Didn't like on the Week tab.";
     if (from === "meal") return say("meal-message", done);
-    renderRecipes(done);
-    show("recipes");
+    await openRecipes(done);
   });
   $("dislike-save").disabled = false;
 });

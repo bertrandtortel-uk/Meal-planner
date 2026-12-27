@@ -27,6 +27,10 @@
 
   <main id="week" hidden>
     <header><h1>Meals</h1></header>
+    <div class="chips" id="week-which">
+      <button type="button" id="week-this" aria-pressed="true">This week</button>
+      <button type="button" id="week-next" aria-pressed="false">Next week</button>
+    </div>
     <div class="week">
       <button class="icon" id="week-before" aria-label="Week before">‹</button>
       <h2><span id="week-title"></span><span class="side" id="week-range"></span></h2>
@@ -38,7 +42,18 @@
       <h2>Plan with Claude</h2>
       <p id="plan-hint"></p>
       <form id="plan-form" novalidate>
-        <button class="primary" id="plan-go">Plan the empty meals</button>
+        <div class="chips" id="plan-wishes" aria-label="This week">
+          <button type="button" aria-pressed="false">Quick</button>
+          <button type="button" aria-pressed="false">Healthy</button>
+          <button type="button" aria-pressed="false">High protein</button>
+          <button type="button" aria-pressed="false">Use up stock</button>
+          <button type="button" aria-pressed="false">From one day list</button>
+        </div>
+        <input id="plan-note" maxlength="500" autocomplete="off" aria-label="Anything else this week" placeholder="Anything else this week?">
+        <details>
+          <summary><span>Day by day</span><span class="side"></span></summary>
+          <div id="plan-days"></div>
+        </details>
         <details>
           <summary><span>Meals and daily targets</span><span class="side"></span></summary>
           <div class="chips" id="plan-meals">
@@ -52,16 +67,10 @@
             <div><label for="plan-protein">Protein a day, g</label><input id="plan-protein" inputmode="decimal" autocomplete="off"></div>
           </div>
         </details>
+        <button class="primary" id="plan-go">Plan the empty meals</button>
       </form>
-      <button class="primary" id="plan-ask" hidden>Copy what to ask</button>
       <p class="message" id="plan-message" role="status"></p>
     </div>
-    <section id="seasonal">
-      <h2>In season this week</h2>
-      <p class="hint" id="seasonal-produce"></p>
-      <p class="message" id="seasonal-message" role="status"></p>
-      <ul class="cards" id="seasonal-list"></ul>
-    </section>
     <div id="meal-days"></div>
     <details id="meal-preferences">
       <summary><span>What to plan around</span><span class="side"></span></summary>
@@ -129,13 +138,34 @@
       <button class="quiet" id="new-recipe">New</button>
     </header>
     <input id="recipe-search" type="search" placeholder="Search name or ingredient" aria-label="Search recipes" autocomplete="off">
-    <div class="chips" id="recipe-filters">
-      <button type="button" data-filter="cookidoo" aria-pressed="false">Cookidoo</button>
-      <button type="button" data-filter="quick" aria-pressed="false">30 min or less</button>
-      <button type="button" data-filter="protein" aria-pressed="false">30 g+ protein</button>
-    </div>
+    <div class="chips" id="recipe-filters" aria-label="Quick filters"></div>
     <p class="message" id="recipes-message" role="status"></p>
-    <ul class="cards" id="recipe-list"></ul>
+    <div id="recipes-found" hidden>
+      <p class="hint" id="found-count"></p>
+      <ul class="grid" id="found-list"></ul>
+    </div>
+    <div id="recipes-browse">
+      <section id="oneday-now" hidden>
+        <h2>Good time for these</h2>
+        <p class="hint">From your one day list.</p>
+        <ul class="swipe"></ul>
+      </section>
+      <section>
+        <h2>In season now</h2>
+        <p class="hint" id="season-cookidoo" role="status"></p>
+        <div id="season-list"></div>
+        <button class="secondary" id="season-all"></button>
+      </section>
+      <section id="season-fruit" hidden>
+        <h2>Something sweet</h2>
+        <ul class="swipe"></ul>
+      </section>
+      <section>
+        <h2>Your recipes</h2>
+        <p class="hint" id="saved-none">Nothing saved yet. Tap ♡ One day on a dish, or ask Claude to find some.</p>
+        <ul class="grid" id="saved-list"></ul>
+      </section>
+    </div>
   </main>
 
   <main id="recipe" hidden>
@@ -145,6 +175,8 @@
     </header>
     <div id="recipe-view"></div>
     <button class="secondary" id="recipe-plan">Add to plan</button>
+    <button class="secondary" id="recipe-oneday"></button>
+    <p class="message" id="recipe-view-message" role="status"></p>
     <button class="quiet centred" id="recipe-change">Edit recipe</button>
     <button class="quiet centred" id="recipe-dislike">Didn't like it?</button>
   </main>
@@ -182,7 +214,7 @@
       <input id="recipe-url" type="url" maxlength="500" autocomplete="off" placeholder="https://cookidoo.co.uk/…">
       <div class="fields">
         <div><label for="recipe-servings">Servings</label><input id="recipe-servings" inputmode="numeric" autocomplete="off"></div>
-        <div><label for="recipe-minutes">Minutes</label><input id="recipe-minutes" inputmode="numeric" autocomplete="off"></div>
+        <div><label for="recipe-minutes">Total minutes</label><input id="recipe-minutes" inputmode="numeric" autocomplete="off"></div>
         <div><label for="recipe-kcal">kcal a serving</label><input id="recipe-kcal" inputmode="numeric" autocomplete="off"></div>
         <div><label for="recipe-protein">Protein a serving, g</label><input id="recipe-protein" inputmode="decimal" autocomplete="off"></div>
       </div>
@@ -310,8 +342,8 @@
   </main>
 
   <nav id="tabs" hidden>
-    <button data-tab="week"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#week"></use></svg>Week</button>
     <button data-tab="recipes"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#recipes"></use></svg>Recipes</button>
+    <button data-tab="week"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#week"></use></svg>Week</button>
     <button data-tab="stock"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#stock"></use></svg>Stock</button>
     <button data-tab="kitchen"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#kitchen"></use></svg>Kitchen</button>
     <button data-tab="settings"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>Settings</button>

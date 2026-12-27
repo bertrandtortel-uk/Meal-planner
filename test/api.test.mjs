@@ -179,3 +179,33 @@ test("the kitchen is saved by the app and read by Claude", async () => {
   assert.deepEqual(kitchen.equipment, ["Oven", "Air fryer"]);
   assert.match(kitchen.how_to_choose, /no Thermomix/);
 });
+
+test("recipes saved for one day come up when the season or the stock makes it a good idea", async () => {
+  const stew = uuid();
+  const plain = uuid();
+  await call("PUT", `/recipes/${plain}`, { name: "Plain rice", ingredients: "100 g rice" });
+  await call("PUT", `/recipes/${stew}`, { name: "Leek and chicken pie", ingredients: "2 leeks\n300 g chicken", minutes: 90 });
+  for (const id of [stew, plain]) assert.equal((await call("PUT", `/someday/${id}`)).status, 200);
+  assert.equal((await call("PUT", `/someday/${uuid()}`)).status, 400);
+  await call("POST", "/stock", { id: uuid(), place: "Fridge", name: "chicken", expires: "2026-12-29" });
+
+  const found = await get("/ideas?date=2026-12-27");
+  assert.deepEqual(found.oneDay.map((o) => [o.recipe.name, o.score > 0]), [["Leek and chicken pie", true], ["Plain rice", false]]);
+  assert.deepEqual(found.oneDay[0].why, ["Uses your chicken before its date", "Leek in season", "Time for a long cook at the weekend"]);
+  const leek = found.vegetables.find((v) => v.name === "leek");
+  assert.equal(leek.ideas.length, 2);
+  assert.equal(leek.ideas[0].name, "Leek and chicken pie");
+  assert.equal(found.vegetables.filter((v) => v.featured).length, 4);
+
+  // Only what the kitchen can cook is offered.
+  await call("PUT", "/kitchen", { equipment: ["Air fryer"], notes: "" });
+  const fryer = await get("/ideas?date=2026-12-27");
+  const own = fryer.vegetables.flatMap((v) => v.ideas).filter((r) => r.equipment);
+  assert.ok(own.length && own.every((r) => r.equipment.every((e) => e === "Air fryer")));
+  await call("PUT", "/kitchen", { equipment: [], notes: "" });
+
+  await call("DELETE", `/recipes/${stew}`);
+  await call("DELETE", `/someday/${plain}`);
+  assert.deepEqual((await get("/meals")).someday, []);
+  await call("DELETE", `/recipes/${plain}`);
+});

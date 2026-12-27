@@ -5,6 +5,8 @@ import { aiStatus } from "./ai";
 import { createClaudeKey, deleteClaudeKey, getClaudeKey, requireClaudeKey } from "./claude-key";
 import { CookidooError, type CookidooEnv } from "./cookidoo/env";
 import { deleteDislike, dislikeInput, listDislikes, saveDislikes } from "./dislikes";
+import { ideas } from "./ideas";
+import { addSomeday, listSomeday, removeSomeday } from "./someday";
 import { generateInput, type GenerateEnv, generatePlan, getTargets } from "./generate";
 import { getKitchen, kitchenInput, kitchenPicks, saveKitchen } from "./kitchen";
 import { handleMcp } from "./mcp";
@@ -79,13 +81,14 @@ api.delete("/claude-key", async (c) => {
 api.use("/meals/*", requireSession);
 api.get("/meals", async (c) => {
   const [from, to] = ["from", "to"].map((key) => parse(date.optional(), c.req.query(key)));
-  const [meals, recipes, preferences, dislikes] = await Promise.all([
+  const [meals, recipes, preferences, dislikes, someday] = await Promise.all([
     listPlan(c.env.DB, from, to),
     listRecipes(c.env.DB),
     getPreferences(c.env.DB),
     listDislikes(c.env.DB),
+    listSomeday(c.env.DB),
   ]);
-  return c.json({ meals, recipes, preferences, dislikes });
+  return c.json({ meals, recipes, preferences, dislikes, someday });
 });
 api.put("/meals/:id", async (c) => {
   await savePlanned(c.env.DB, parse(plannedInput, await bodyWithId(c)));
@@ -120,6 +123,17 @@ api.use("/photos", requireSession);
 api.post("/photos", async (c) =>
   c.json(await findPhotos(c.env, parse(photosInput, await c.req.json().catch(() => null)).urls)),
 );
+api.use("/ideas", requireSession);
+api.get("/ideas", async (c) => c.json(await ideas(c.env.DB, parse(date, c.req.query("date")))));
+api.use("/someday/*", requireSession);
+api.put("/someday/:id", async (c) => {
+  await addSomeday(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
+api.delete("/someday/:id", async (c) => {
+  await removeSomeday(c.env.DB, c.req.param("id"));
+  return c.json({ ok: true });
+});
 api.use("/seasonal", requireSession);
 api.get("/seasonal", async (c) => c.json(await kitchenPicks(c.env, parse(date, c.req.query("date")))));
 api.use("/recipes/*", requireSession);

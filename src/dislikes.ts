@@ -43,7 +43,11 @@ export async function deleteDislike(db: D1Database, kind: string, dislikedName: 
 
 /** Whether the food is named in the text, as a whole word, singular or plural. */
 export function mentions(text: string, food: string): boolean {
-  const stem = food.toLowerCase().replace(/(?<=o)es$|s$/, "");
+  const lower = food.toLowerCase();
+  // "cherry" and "cherries" match each other, as do "tomato" and "tomatoes".
+  const soft = /(ies|y)$/.test(lower);
+  const stem = soft ? lower.replace(/(ies|y)$/, "") : lower.replace(/(?<=o)es$|s$/, "");
   const escaped = stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(?<![\\p{L}])${escaped}(es|s)?(?![\\p{L}])`, "iu").test(text);
+  const ending = soft ? "(y|ies)" : "(es|s)?";
+  return new RegExp(`(?<![\\p{L}])${escaped}${ending}(?![\\p{L}])`, "iu").test(text);
 }

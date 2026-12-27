@@ -185,6 +185,14 @@ h2.day-title .side { font-weight: 400; }
 .check input { flex: none; width: 1.25rem; height: 1.25rem; padding: 0; -webkit-appearance: auto; appearance: auto; accent-color: var(--accent); }
 fieldset { margin: 1rem 0 0; padding: 0; border: 0; }
 fieldset .chips { margin-top: .25rem; }
+#seasonal { margin-top: 1rem; }
+#seasonal summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
+.pick { padding: .75rem .875rem; background: var(--fill); border-radius: .75rem; overflow-wrap: anywhere; }
+.pick span { display: block; }
+.pick .main { font-weight: 650; }
+.pick .label { color: var(--accent); font-size: .75rem; font-weight: 650; text-transform: uppercase; letter-spacing: .04em; }
+.pick .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem; margin-top: .25rem; }
+.pick .actions a, .pick .actions button { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0; background: none; color: var(--accent); font-weight: 600; }
 .ingredients { margin: 0; padding: 0; list-style: none; }
 .ingredients li { padding: .5rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 

@@ -1,5 +1,6 @@
 import { $, api, say, show } from "./common.js";
 import { openRecipes, openWeek } from "./meals.js";
+import "./seasonal.js";
 
 async function refreshKey(newKey = "") {
   const { createdAt } = await api("GET", "/claude-key");

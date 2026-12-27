@@ -9,6 +9,10 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 - **Recipes:** search, filters (Cookidoo, quick, high protein), ingredients and a link to the recipe.
 - **Settings:** the key that connects Claude.
 
+## In season
+
+"In season this week" on the Week tab, and the connector's `get_seasonal_picks` tool, offer a few Cookidoo recipes built on vegetables and fruit that are in season in the UK. The list by month is in `src/seasonal.ts`. The picks change each Monday and use no paid API.
+
 ## Tesco search
 
 The connector's `search_tesco_products` tool looks up products, prices and offers on Tesco UK through [Basketeer](https://github.com/tobyandrews1985/basketeer) (unofficial, MIT). It uses no Tesco sign-in, so it cannot touch a basket, a slot or a payment.

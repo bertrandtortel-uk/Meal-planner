@@ -5,6 +5,7 @@ import { CookidooError } from "./cookidoo/env";
 import { registerCookidooTools } from "./cookidoo/tools";
 import { deleteDislike, dislikeInput, listDislikes, mentions, saveDislikes } from "./dislikes";
 import type { AppEnv } from "./index";
+import { getKitchen, kitchenPicks, kitchenRules } from "./kitchen";
 import {
   getPreferences,
   listPlan,
@@ -16,7 +17,6 @@ import {
   plannedInput,
   recipeInput,
 } from "./meals";
-import { seasonalPicks } from "./seasonal";
 import { addStock, listPhotoTimes, listStock, PLACES, removeStockByName, stockInput } from "./stock";
 import { registerTescoTools } from "./tesco";
 import { date, parse, UserError } from "./validate";
@@ -26,7 +26,8 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 const INSTRUCTIONS = [
   "Meal Planner: the user's weekly meal plan, saved recipes and food preferences.",
   "Before planning meals: call get_meal_plan, and read the user's goal and daily calorie and protein targets with the get_goal tool of their Fit Feeder connector (get_food_log there shows what they have been eating). If Fit Feeder is not connected, ask for the targets.",
-  "Use Cookidoo (Thermomix) recipes whenever possible: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.",
+  "get_meal_plan gives kitchen: the equipment they have and how to choose recipes for it. Follow that over any general preference for Cookidoo: they do not want every dish made in the Thermomix. If no equipment is listed, say they can tick it on the Kitchen tab.",
+  "For Thermomix dishes use Cookidoo recipes: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). For other equipment, use a recipe page you have found, or write your own with a short method that names the equipment and settings. Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.",
   "get_meal_plan lists what they did not like after eating it, under disliked: never plan a disliked recipe or a near copy of it, leave disliked foods out, and use the notes to judge what to suggest instead. When they say they did not like something, save it with save_dislikes.",
   "get_stock lists what is in their fridge, freezer and cupboards, with when each was last seen and any expiry date: use what expires soon first, and treat old entries with caution. When they tell you what they have, or send you photos of it, save it with save_stock; when something is used up, remove_stock.",
   "Favour vegetables and fruit in season in the UK: get_seasonal_picks lists them.",
@@ -62,7 +63,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
     {
       title: "Get meal plan",
       description:
-        "Returns what you need to plan meals: the user's food preferences, the foods and recipes they did not like after eating them, what they want to use or cook soon, the names of their saved recipes, and the meals planned in a date range. kcal and protein are for one person. A meal with source app was put in by the user. Use get_recipes for ingredients. Their goal and daily targets are not here: get those from Fit Feeder's get_goal.",
+        "Returns what you need to plan meals: the user's kitchen equipment, their food preferences, the foods and recipes they did not like after eating them, what they want to use or cook soon, the names of their saved recipes, and the meals planned in a date range. kcal and protein are for one person. A meal with source app was put in by the user. Use get_recipes for ingredients. Their goal and daily targets are not here: get those from Fit Feeder's get_goal.",
       inputSchema: z.object({
         from: date.optional().describe("First date, YYYY-MM-DD"),
         to: date.optional().describe("Last date, YYYY-MM-DD"),
@@ -70,15 +71,19 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
       annotations: READ,
     },
     async ({ from, to }) => {
-      const [{ preferences, toUse }, recipes, meals, dislikes] = await Promise.all([
+      const [{ preferences, toUse }, recipes, meals, dislikes, kitchen] = await Promise.all([
         getPreferences(env.DB),
         listRecipes(env.DB),
         listPlan(env.DB, from, to),
         listDislikes(env.DB),
+        getKitchen(env.DB),
       ]);
       const disliked = (kind: string) =>
         dislikes.filter((d) => d.kind === kind).map(({ name, note, dish }) => ({ name, note, eaten_in: dish }));
       return json({
+        kitchen: kitchen.equipment.length || kitchen.notes
+          ? { equipment: kitchen.equipment, notes: kitchen.notes, how_to_choose: kitchenRules(kitchen) }
+          : "not recorded",
         preferences,
         disliked: dislikes.length ? { foods: disliked("ingredient"), recipes: disliked("recipe") } : null,
         to_use_or_cook_soon: toUse,
@@ -263,7 +268,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
     },
     ({ date }) =>
       attempt(async () => {
-        const { picks, ...season } = await seasonalPicks(env, date);
+        const { picks, ...season } = await kitchenPicks(env, date);
         return JSON.stringify({ ...season, picks: picks.map(({ ingredients: _, ...pick }) => pick) });
       }),
   );

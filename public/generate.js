@@ -2,7 +2,7 @@
 import { $, api, localToday, readNumber, say } from "./common.js";
 
 const ASK =
-  "Plan my meals for next week in Meal Planner. Use my goal and targets from Fit Feeder, and Cookidoo recipes where you can.";
+  "Plan my meals for next week in Meal Planner. Use my goal and targets from Fit Feeder, and suit the recipes to my kitchen equipment.";
 
 let week; // { from, to, reload }, for the week on screen
 let busy = false;

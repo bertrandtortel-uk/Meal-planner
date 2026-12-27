@@ -7,6 +7,7 @@ import { cookidoo } from "./cookidoo/api";
 import type { CookidooEnv } from "./cookidoo/env";
 import { recipe as readRecipe, type RecipeDetails } from "./cookidoo/shapes";
 import { type Dislike, listDislikes } from "./dislikes";
+import { describeKitchen, getKitchen, hasThermomix, type Kitchen, kitchenRules } from "./kitchen";
 import {
   getPreferences,
   listPlan,
@@ -23,6 +24,8 @@ import { describeStock, listStock } from "./stock";
 import { date, UserError } from "./validate";
 
 export type GenerateEnv = AiEnv & CookidooEnv;
+
+const isCookidoo = (url: string) => /^https?:\/\/([\w-]+\.)*cookidoo\./i.test(url);
 
 const SEARCHES = 8;
 const PER_SEARCH = 3;
@@ -48,12 +51,14 @@ const addDays = (day: string, days: number) =>
 
 const weekday = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
 
-const SYSTEM = [
-  "You plan meals for one user of their meal planner app. They shop at Tesco in the UK and cook with a Thermomix.",
-  "Use Cookidoo recipes whenever possible. Follow their preferences, use up what they list, never serve what they dislike, and vary the dishes.",
-  "Leftovers are fine for lunch when that suits the preferences: say so in the note.",
-  "kcal and protein are for one person, per serving.",
-].join(" ");
+const system = (kitchen: Kitchen) =>
+  [
+    "You plan meals for one user of their meal planner app. They shop at Tesco in the UK.",
+    kitchenRules(kitchen),
+    "Follow their preferences, use up what they list, never serve what they dislike, and vary the dishes.",
+    "Leftovers are fine for lunch when that suits the preferences: say so in the note.",
+    "kcal and protein are for one person, per serving.",
+  ].join(" ");
 
 const searchPlan = z.object({
   searches: z.array(z.string()).describe(`Up to ${SEARCHES} short Cookidoo searches in English, such as "leek potato soup"`),
@@ -70,6 +75,9 @@ const weekPlan = z.object({
       kcal: z.number().describe("For one person"),
       protein: z.number().describe("Grams for one person"),
       ingredients: z.string().describe("Only for own: one a line with amounts for one. Otherwise empty"),
+      method: z
+        .string()
+        .describe("Only for own dishes that are cooked: a few short steps naming the equipment and settings. Otherwise empty"),
       note: z.string().describe("Short, or empty"),
     }),
   ),
@@ -116,14 +124,17 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     .bind(input.kcal, input.protein)
     .run();
 
-  const [nearby, allSaved, preferences, disliked, stock] = await Promise.all([
+  const [nearby, allSaved, preferences, disliked, stock, kitchen] = await Promise.all([
     listPlan(env.DB, addDays(from, -14), to),
     listRecipes(env.DB),
     getPreferences(env.DB),
     listDislikes(env.DB),
     listStock(env.DB),
+    getKitchen(env.DB),
   ]);
-  const saved = allSaved.filter((r) => liked(r, disliked));
+  const thermomix = hasThermomix(kitchen);
+  // Without a Thermomix, a saved Cookidoo recipe cannot be followed.
+  const saved = allSaved.filter((r) => liked(r, disliked) && (thermomix || !isCookidoo(r.url)));
   const season = inSeason(from);
   const named = (kind: Dislike["kind"]) =>
     disliked
@@ -138,6 +149,7 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
   if (!slots.length) throw new UserError("Those meals are all planned already. Remove one to have it planned again.");
 
   const household = [
+    `Kitchen equipment:\n${describeKitchen(kitchen)}`,
     `Preferences:\n${preferences.preferences || "none given"}`,
     `To use up or cook soon:\n${preferences.toUse || "nothing"}`,
     // Soonest to expire come first. The list is cut so that it stays cheap.
@@ -153,19 +165,30 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     }`,
   ].join("\n\n");
 
-  const first = await askClaude(env, {
-    system: SYSTEM,
-    prompt: `${household}\n\nChoose what to search Cookidoo for, to find recipes for these meals.`,
-    schema: searchPlan,
-    maxTokens: 4000,
-    effort: "low",
-  });
-  const found = (await findRecipes(env, first.answer.searches)).filter((r) => liked(r, disliked));
+  // Cookidoo is only searched when there is a Thermomix to cook its recipes with.
+  let found: Found[] = [];
+  let searchCost = 0;
+  if (thermomix) {
+    const first = await askClaude(env, {
+      system: system(kitchen),
+      prompt: `${household}\n\nChoose what to search Cookidoo for, to find recipes for the meals that suit the Thermomix.`,
+      schema: searchPlan,
+      maxTokens: 4000,
+      effort: "low",
+    });
+    searchCost = first.cost;
+    found = (await findRecipes(env, first.answer.searches)).filter((r) => liked(r, disliked));
+  }
+  const recipes = thermomix
+    ? `\n\nRecipes found on Cookidoo (ingredients are for all the servings):\n${JSON.stringify(
+        found.map(({ url: _, active_minutes: __, difficulty: ___, ...r }) => r),
+      )}`
+    : "";
   const second = await askClaude(env, {
-    system: SYSTEM,
-    prompt: `${household}\n\nRecipes found on Cookidoo (ingredients are for all the servings):\n${JSON.stringify(
-      found.map(({ url: _, active_minutes: __, difficulty: ___, ...r }) => r),
-    )}\n\nPlan every meal listed under "To fill", once each. Use "own" only for something simple with no recipe, such as porridge or leftovers.`,
+    system: system(kitchen),
+    prompt: `${household}${recipes}\n\nPlan every meal listed under "To fill", once each. Use "own" for a dish with no recipe above: something simple such as porridge or leftovers${
+      kitchen.equipment.length ? ", or a dish for their other equipment, with its method" : ""
+    }.`,
     schema: weekPlan,
     maxTokens: 16_000,
     effort: "medium",
@@ -173,8 +196,9 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
 
   // A dish of Claude's own is checked against the dislikes too.
   const welcome = second.answer.meals.filter((m) => m.from !== "own" || liked({ name: m.title, ingredients: m.ingredients }, disliked));
-  const planned = await save(env.DB, welcome, slots, saved, found);
-  return { planned, wanted: slots.length, cost: first.cost + second.cost, cookidoo: found.length > 0 };
+  const planned = await save(env.DB, welcome, slots, saved, found, allSaved);
+  // cookidoo is false only when it was wanted and did not answer.
+  return { planned, wanted: slots.length, cost: searchCost + second.cost, cookidoo: !thermomix || found.length > 0 };
 }
 
 /** Saves what Claude chose, leaving out anything that is not one of the meals asked for or a real recipe. */
@@ -184,9 +208,11 @@ async function save(
   slots: { date: string; meal: string }[],
   saved: Recipe[],
   found: Found[],
+  allSaved: Recipe[],
 ): Promise<number> {
   const open = new Set(slots.map((s) => `${s.date} ${s.meal}`));
   const byName = new Map(saved.map((r) => [r.name.toLowerCase(), r]));
+  const taken = new Set(allSaved.map((r) => r.name.toLowerCase()));
   const fresh = new Map<string, z.output<typeof recipeInput>>();
   const whole = (n: number, max: number) => Math.min(max, Math.max(0, Math.round(n)));
   const entries: { meal: Record<string, unknown>; recipeName?: string }[] = [];
@@ -216,6 +242,27 @@ async function save(
         if (!result.success) continue;
         fresh.set(recipeName.toLowerCase(), result.data);
       }
+    } else if (m.method.trim()) {
+      // A dish with a method is kept as a recipe, so that it can be followed when cooking.
+      const name = title.slice(0, 80);
+      const key = name.toLowerCase();
+      if (byName.has(key) || fresh.has(key)) recipeName = name;
+      else if (!taken.has(key)) {
+        // The amounts Claude gives for its own dish are for one.
+        const result = recipeInput.safeParse({
+          id: crypto.randomUUID(),
+          name,
+          servings: 1,
+          kcal: whole(m.kcal, 10_000),
+          protein: whole(m.protein, 1000),
+          ingredients: m.ingredients.slice(0, 3000),
+          method: m.method.slice(0, 3000),
+        });
+        if (result.success) {
+          recipeName = name;
+          fresh.set(key, result.data);
+        }
+      }
     }
     // A recipe's own figures are used where it has them.
     const known = recipeName ? (byName.get(recipeName.toLowerCase()) ?? fresh.get(recipeName.toLowerCase())) : undefined;
@@ -236,7 +283,7 @@ async function save(
 
   // One statement for all the new recipes: a free Worker may only make so many queries.
   if (fresh.size) {
-    const columns = ["id", "name", "url", "servings", "minutes", "kcal", "protein", "ingredients"];
+    const columns = ["id", "name", "url", "servings", "minutes", "kcal", "protein", "ingredients", "method"];
     await db
       .prepare(
         `INSERT INTO recipes (${columns.join(", ")}, source)

@@ -2,6 +2,7 @@
 import { cookidoo } from "./cookidoo/api";
 import type { CookidooEnv } from "./cookidoo/env";
 import { recipe, type RecipeDetails } from "./cookidoo/shapes";
+import { type Dislike, listDislikes, mentions } from "./dislikes";
 
 // UK produce that is in season or coming out of store, by month (1 to 12).
 const VEGETABLES: [string, number[]][] = [
@@ -56,8 +57,6 @@ export function inSeason(date: string): { vegetables: string[]; fruit: string[] 
   return { vegetables: names(VEGETABLES), fruit: names(FRUIT) };
 }
 
-/** Something the user did not like: a food, or a whole recipe. */
-export type Disliked = { kind: "ingredient" | "recipe"; name: string };
 export type SeasonalRecipe = {
   name: string;
   url: string;
@@ -74,14 +73,7 @@ const FRUIT_PICKS = 2;
 /** Recipes read for each food, so that there is another to show if one is disliked. */
 const CANDIDATES = 3;
 
-/** "cherries" and "cherry", "tomatoes" and "tomato" all match each other. */
-function mentions(text: string, food: string): boolean {
-  const word = food.trim().toLowerCase().replace(/(ies|y)$/, "").replace(/(es|s)$/, "");
-  const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return word !== "" && new RegExp(`(?<![a-z])${escaped}(y|ies|es|s)?(?![a-z])`, "i").test(text);
-}
-
-function liked(found: SeasonalRecipe, disliked: Disliked[]): boolean {
+function liked(found: SeasonalRecipe, disliked: Dislike[]): boolean {
   return !disliked.some((d) =>
     d.kind === "recipe"
       ? d.name.trim().toLowerCase() === found.name.toLowerCase()
@@ -164,9 +156,9 @@ async function candidates(env: CookidooEnv, monday: string, food: string, catego
 export async function seasonalPicks(
   env: CookidooEnv,
   date: string,
-  disliked: Disliked[] = [],
 ): Promise<{ week: string; vegetables: string[]; fruit: string[]; picks: Pick[] }> {
   const week = mondayOf(date);
+  const disliked = await listDislikes(env.DB);
   // The month most of the week falls in.
   const season = inSeason(new Date(Date.parse(week) + 3 * 86_400_000).toISOString().slice(0, 10));
   const picks: Pick[] = [];

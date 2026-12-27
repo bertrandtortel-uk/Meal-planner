@@ -208,6 +208,11 @@ test("seasonal picks are read once a week, with no jam and no dish twice", async
   const asked = seen.length;
   assert.deepEqual(await read(), first);
   assert.equal(seen.length, asked);
+
+  // A disliked food drops the recipes that use it, whether it was picked before or not.
+  await tool("save_dislikes", { dislikes: [{ kind: "ingredient", name: "leeks" }] });
+  const after = await read();
+  assert.ok(after.picks.every((p) => p.name !== "Leek soup"), JSON.stringify(after.picks));
 });
 
 test("a rejected password is not retried", async () => {

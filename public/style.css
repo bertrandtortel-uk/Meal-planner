@@ -174,8 +174,17 @@ h2.day-title .side { font-weight: 400; }
 .chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 #recipe-list { margin-top: 1rem; }
 #meal-preferences { margin-top: 1.5rem; }
-#meal-preferences summary, #meal-edit summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
+#meal-preferences summary, #dislikes summary, #meal-edit summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
 #preferences-save { margin-top: .75rem; }
+#dislikes .rows li { display: flex; align-items: center; gap: .75rem; padding: .5rem 0; }
+#dislikes .rows li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+#dislikes .rows button { width: auto; flex: none; display: block; color: var(--accent); font-weight: 600; }
+#dislikes .copy-row { margin-top: 0; }
+#dislike-add { margin-top: .75rem; }
+.check { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; font-size: 1rem; color: var(--ink); }
+.check input { flex: none; width: 1.25rem; height: 1.25rem; padding: 0; -webkit-appearance: auto; appearance: auto; accent-color: var(--accent); }
+fieldset { margin: 1rem 0 0; padding: 0; border: 0; }
+fieldset .chips { margin-top: .25rem; }
 #seasonal { margin-top: 1rem; }
 #seasonal summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
 .pick { padding: .75rem .875rem; background: var(--fill); border-radius: .75rem; overflow-wrap: anywhere; }

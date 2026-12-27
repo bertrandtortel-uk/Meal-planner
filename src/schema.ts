@@ -54,6 +54,16 @@ const MIGRATIONS: string[][] = [
       blocked_until INTEGER NOT NULL
     )`,
   ],
+  // What the user did not like after eating it.
+  [
+    `CREATE TABLE dislikes (
+      kind TEXT NOT NULL CHECK (kind IN ('ingredient', 'recipe')),
+      name TEXT NOT NULL COLLATE NOCASE,
+      note TEXT NOT NULL DEFAULT '',
+      dish TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (kind, name)
+    )`,
+  ],
   // What Cookidoo offered for each seasonal food, so that a week's picks stay the same.
   [
     `CREATE TABLE seasonal_recipes (

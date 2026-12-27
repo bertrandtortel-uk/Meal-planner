@@ -141,3 +141,29 @@ test("meals are planned by Claude and the user, and recipes are saved", async ()
   assert.equal((await week()).meals.length, 0);
 });
 
+
+test("dislikes are saved by the user and Claude, and plans respect them", async () => {
+  assert.equal((await call("POST", "/dislikes", {}, {})).status, 401);
+  const { key } = await (await call("POST", "/claude-key")).json();
+  const use = (name, args = {}) => mcpResult(key, "tools/call", { name, arguments: args });
+  const list = async () => (await get("/meals")).dislikes;
+
+  assert.equal((await call("POST", "/dislikes", { dislikes: [] })).status, 400);
+  await call("POST", "/dislikes", { dislikes: [{ kind: "ingredient", name: "Fennel", note: "aniseed", dish: "Soup" }] });
+  await use("save_dislikes", { dislikes: [{ kind: "ingredient", name: "fennel" }, { kind: "recipe", name: "Fish pie" }] });
+  assert.deepEqual(await list(), [
+    { kind: "ingredient", name: "Fennel", note: "aniseed", dish: "Soup" },
+    { kind: "recipe", name: "Fish pie", note: "", dish: "" },
+  ]);
+  const plan = JSON.parse((await use("get_meal_plan")).content[0].text);
+  assert.deepEqual(plan.disliked.recipes, [{ name: "Fish pie" }]);
+
+  const dinner = { date: "2026-10-06", meal: "Dinner" };
+  assert.equal((await use("set_meal_plan", { meals: [{ ...dinner, title: "fish pie" }] })).isError, true);
+  const planned = await use("set_meal_plan", { meals: [{ ...dinner, title: "Salad", ingredients: "2 fennels" }] });
+  assert.match(planned.content[0].text, /Salad has Fennel/);
+
+  await use("remove_dislike", { kind: "recipe", name: "fish pie" });
+  assert.equal((await call("DELETE", "/dislikes?kind=ingredient&name=fennel")).status, 200);
+  assert.deepEqual(await list(), []);
+});

@@ -1,8 +1,9 @@
 import { type Context, Hono } from "hono";
+import { z } from "zod";
 import { login, logout, requirePassphraseSet, requireSession } from "./auth";
-import type { CookidooEnv } from "./cookidoo/env";
-import { CookidooError } from "./cookidoo/env";
+import { CookidooError, type CookidooEnv } from "./cookidoo/env";
 import { createClaudeKey, deleteClaudeKey, getClaudeKey, requireClaudeKey } from "./claude-key";
+import { deleteDislike, dislikeInput, listDislikes, saveDislikes } from "./dislikes";
 import { handleMcp } from "./mcp";
 import {
   deletePlanned,
@@ -62,12 +63,13 @@ api.delete("/claude-key", async (c) => {
 api.use("/meals/*", requireSession);
 api.get("/meals", async (c) => {
   const [from, to] = ["from", "to"].map((key) => parse(date.optional(), c.req.query(key)));
-  const [meals, recipes, preferences] = await Promise.all([
+  const [meals, recipes, preferences, dislikes] = await Promise.all([
     listPlan(c.env.DB, from, to),
     listRecipes(c.env.DB),
     getPreferences(c.env.DB),
+    listDislikes(c.env.DB),
   ]);
-  return c.json({ meals, recipes, preferences });
+  return c.json({ meals, recipes, preferences, dislikes });
 });
 api.put("/meals/:id", async (c) => {
   await savePlanned(c.env.DB, parse(plannedInput, await bodyWithId(c)));
@@ -80,6 +82,16 @@ api.delete("/meals/:id", async (c) => {
 api.use("/meal-preferences", requireSession);
 api.put("/meal-preferences", async (c) => {
   await savePreferences(c.env.DB, parse(preferencesInput, await c.req.json().catch(() => null)));
+  return c.json({ ok: true });
+});
+api.use("/dislikes", requireSession);
+api.post("/dislikes", async (c) => {
+  const body = parse(z.object({ dislikes: z.array(dislikeInput).min(1).max(40) }), await c.req.json().catch(() => null));
+  await saveDislikes(c.env.DB, body.dislikes);
+  return c.json({ ok: true });
+});
+api.delete("/dislikes", async (c) => {
+  await deleteDislike(c.env.DB, c.req.query("kind") ?? "", c.req.query("name") ?? "");
   return c.json({ ok: true });
 });
 api.use("/seasonal", requireSession);

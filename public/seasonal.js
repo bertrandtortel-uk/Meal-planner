@@ -65,8 +65,9 @@ async function load() {
 }
 
 section.addEventListener("toggle", load);
-// The week's title changes when another week is shown, or the week is opened again.
-new MutationObserver(() => {
-  shown = null; // dislikes may have changed
+// The week's title is redrawn when another week is shown, and the dislike count when that list changes.
+const redrawn = new MutationObserver(() => {
+  shown = null;
   load();
-}).observe($("week-range"), { childList: true });
+});
+for (const element of [$("week-range"), $("dislikes").querySelector(".side")]) redrawn.observe(element, { childList: true });

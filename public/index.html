@@ -56,6 +56,18 @@
         <p class="message" id="preferences-message" role="status"></p>
       </form>
     </details>
+    <details id="dislikes">
+      <summary><span>Didn't like</span><span class="side"></span></summary>
+      <ul class="rows" id="dislike-list"></ul>
+      <form id="dislike-add" novalidate>
+        <label for="dislike-new">A vegetable, fruit, spice or other food</label>
+        <div class="copy-row">
+          <div><input id="dislike-new" maxlength="80" autocomplete="off"></div>
+          <button id="dislike-add-button">Add</button>
+        </div>
+        <p class="message" id="dislikes-message" role="status"></p>
+      </form>
+    </details>
   </main>
 
   <main id="meal" hidden>
@@ -90,6 +102,7 @@
       </form>
     </details>
     <p class="message" id="meal-message" role="status"></p>
+    <button class="quiet centred" id="meal-dislike">Didn't like it?</button>
   </main>
 
   <main id="recipes" hidden>
@@ -115,6 +128,28 @@
     <div id="recipe-view"></div>
     <button class="secondary" id="recipe-plan">Add to plan</button>
     <button class="quiet centred" id="recipe-change">Edit recipe</button>
+    <button class="quiet centred" id="recipe-dislike">Didn't like it?</button>
+  </main>
+
+  <main id="dislike" hidden>
+    <header>
+      <h1>Didn't like it?</h1>
+      <button class="quiet" id="dislike-back">Back</button>
+    </header>
+    <p class="hint">Claude will take this into account when it plans.</p>
+    <form id="dislike-form" novalidate>
+      <label class="check"><input type="checkbox" id="dislike-dish"><span></span></label>
+      <fieldset id="dislike-foods">
+        <legend>Tap what you didn't like in it</legend>
+        <div class="chips"></div>
+      </fieldset>
+      <label for="dislike-other">Other vegetables, fruits or spices, separated by commas</label>
+      <input id="dislike-other" maxlength="500" autocomplete="off">
+      <label for="dislike-note">Why (optional)</label>
+      <input id="dislike-note" maxlength="500" autocomplete="off" placeholder="Too bitter, too spicy…">
+      <button class="primary" id="dislike-save">Save</button>
+      <p class="message" id="dislike-message" role="status"></p>
+    </form>
   </main>
 
   <main id="recipe-edit" hidden>

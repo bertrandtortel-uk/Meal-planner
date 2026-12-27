@@ -1,9 +1,8 @@
-// "In season this week" on the Week tab. Nothing is fetched until it is opened.
+// "In season this week" on the Week tab, fetched when a week is shown.
 import { $, api, attempt, el, say, span } from "./common.js";
 import { photo } from "./photos.js";
 import { planRecipe, savedRecipes, shownWeek } from "./meals.js";
 
-const section = $("seasonal");
 let shown = null; // the week on screen
 let wanted = null; // the week being fetched
 
@@ -48,7 +47,7 @@ function card(pick) {
 
 async function load() {
   const week = shownWeek();
-  if (!section.open || week === shown || week === wanted) return;
+  if ($("week").hidden || week === shown || week === wanted) return;
   wanted = week;
   $("seasonal-produce").textContent = "";
   $("seasonal-list").replaceChildren();
@@ -64,7 +63,6 @@ async function load() {
   if (!worked || wanted === week) wanted = null;
 }
 
-section.addEventListener("toggle", load);
 // The week's title is redrawn when another week is shown, and the dislike count when that list changes.
 const redrawn = new MutationObserver(() => {
   shown = null;

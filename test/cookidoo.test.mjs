@@ -27,6 +27,8 @@ async function cookidoo(req, res) {
     res.end(typeof value === "string" ? value : JSON.stringify(value));
   };
   seen.push(`${req.method} ${url.pathname}`);
+  // The real site refuses a request with no User-Agent.
+  if (!req.headers["user-agent"]) return send(403, {});
   if (url.pathname === "/.well-known/openid-configuration") {
     return send(200, { authorization_endpoint: `${FAKE}/authorize`, token_endpoint: `${FAKE}/token` });
   }

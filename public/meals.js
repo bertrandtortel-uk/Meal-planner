@@ -7,7 +7,7 @@ import { keepRecipe, openRecipes } from "./recipes.js";
 import { openPlanButton } from "./generate.js";
 import { isCookidoo, photo } from "./photos.js";
 
-const MAIN_MEALS = ["Breakfast", "Lunch", "Dinner"];
+const MAIN_MEALS = ["Lunch", "Dinner"];
 const MEAL_ORDER = [...MAIN_MEALS, "Snack"];
 
 let data = { meals: [], recipes: [], preferences: {}, dislikes: [], someday: [] };

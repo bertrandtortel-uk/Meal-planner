@@ -4,7 +4,7 @@ import { date, id, name, note, UserError } from "./validate";
 
 const lines = z.string().trim().max(3000, "Keep it under 3,000 characters.").default("");
 
-export const MEALS = ["Breakfast", "Lunch", "Dinner", "Snack"] as const;
+export const MEALS = ["Lunch", "Dinner", "Snack"] as const;
 
 export const nutrients = {
   kcal: z.number().int("Enter whole calories.").min(0, "Enter 0 or more.").max(10000, "That is more than 10,000 kcal."),
@@ -114,7 +114,7 @@ export async function deleteRecipe(db: D1Database, recipeId: string): Promise<vo
   await db.prepare("DELETE FROM recipes WHERE id = ?").bind(recipeId).run();
 }
 
-/** In date order, then breakfast to snack. The date range is inclusive. */
+/** In date order, then lunch to snack. The date range is inclusive. Breakfasts saved before are kept but not shown. */
 export async function listPlan(db: D1Database, from = "0000-01-01", to = "9999-12-31"): Promise<PlannedMeal[]> {
   const order = MEALS.map((meal, i) => `WHEN '${meal}' THEN ${i}`).join(" ");
   const { results } = await db
@@ -123,7 +123,7 @@ export async function listPlan(db: D1Database, from = "0000-01-01", to = "9999-1
          coalesce(p.protein, r.protein) AS protein, p.kcal AS ownKcal, p.protein AS ownProtein, p.ingredients, p.note,
          p.source
        FROM planned_meals p LEFT JOIN recipes r ON r.id = p.recipe_id
-       WHERE p.date BETWEEN ? AND ? ORDER BY p.date, CASE p.meal ${order} END LIMIT 200`,
+       WHERE p.date BETWEEN ? AND ? AND p.meal IN ('${MEALS.join("', '")}') ORDER BY p.date, CASE p.meal ${order} END LIMIT 200`,
     )
     .bind(from, to)
     .all<PlannedMeal>();

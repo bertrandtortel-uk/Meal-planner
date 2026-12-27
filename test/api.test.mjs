@@ -115,13 +115,13 @@ test("meals are planned by Claude and the user, and recipes are saved", async ()
   assert.equal((await use("set_meal_plan", { meals: [dinner] })).isError, true);
   assert.equal((await use("set_meal_plan", { meals: [{ ...dinner, title: "a" }, { ...dinner, title: "b" }] })).isError, true);
   assert.equal((await week()).meals.length, 0);
-  await use("set_meal_plan", { meals: [{ ...dinner, recipe: "Dhal" }, { date: "2026-10-05", meal: "Breakfast", title: "Porridge", kcal: 300 }] });
+  await use("set_meal_plan", { meals: [{ ...dinner, recipe: "Dhal" }, { date: "2026-10-05", meal: "Snack", title: "Porridge", kcal: 300 }] });
   await use("set_meal_plan", { meals: [{ ...dinner, recipe: "Miso salmon" }] });
   let { meals, preferences } = await week();
   assert.equal(preferences.toUse, "Spinach");
   assert.deepEqual(meals.map((m) => [m.meal, m.title, m.kcal, m.protein]), [
-    ["Breakfast", "Porridge", 300, null],
     ["Dinner", "Miso salmon", 500, 40],
+    ["Snack", "Porridge", 300, null],
   ]);
 
   // The user's meals are kept unless Claude is told to replace them.
@@ -130,13 +130,13 @@ test("meals are planned by Claude and the user, and recipes are saved", async ()
   assert.equal((await call("PUT", `/meals/${uuid()}`, lunch)).status, 400);
   const kept = await use("set_meal_plan", { meals: [{ ...lunch, title: "Soup" }] });
   assert.match(kept.content[0].text, /Kept the user's own/);
-  assert.equal((await week()).meals[1].title, "Sandwich");
+  assert.equal((await week()).meals[0].title, "Sandwich");
   await use("set_meal_plan", { meals: [{ ...lunch, title: "Soup" }], replace_user_meals: true });
-  assert.equal((await week()).meals[1].title, "Soup");
+  assert.equal((await week()).meals[0].title, "Soup");
 
   await call("DELETE", `/recipes/${mine}`);
   const after = (await read("get_meal_plan", { from: "2026-10-05", to: "2026-10-05" })).meals;
-  assert.deepEqual([after[2].title, after[2].weekday, after[2].kcal], ["Miso salmon", "Monday", undefined]);
+  assert.deepEqual([after[1].title, after[1].weekday, after[1].kcal], ["Miso salmon", "Monday", undefined]);
   for (const meal of (await week()).meals) await call("DELETE", `/meals/${meal.id}`);
   assert.equal((await week()).meals.length, 0);
 });

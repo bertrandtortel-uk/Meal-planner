@@ -17,6 +17,8 @@ const LINKS = {
   collections: ["organize", "organize:api-managed-list"],
 } as const;
 
+export const NOT_FOUND = "Cookidoo found nothing for that.";
+
 const directories = new Map<string, Record<string, { href?: string } | { href?: string }[]>>();
 
 /** Fills a path such as /planning/{lang}/api/my-day/{dayKey}. */
@@ -76,7 +78,7 @@ export async function cookidoo<T>(env: CookidooEnv, call: keyof typeof LINKS, op
     });
   let response = await send(false);
   if (response.status === 401 && !options.anonymous) response = await send(true);
-  if (response.status === 404) throw new CookidooError("Cookidoo found nothing for that.");
+  if (response.status === 404) throw new CookidooError(NOT_FOUND);
   if (!response.ok) throw new CookidooError(`Cookidoo refused the request (status ${response.status}).`);
   return (response.status === 204 ? {} : await response.json()) as T;
 }

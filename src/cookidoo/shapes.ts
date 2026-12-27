@@ -14,6 +14,7 @@ export type RecipeDetails = {
   id: string;
   title: string;
   difficulty?: string;
+  descriptiveAssets?: { square?: string; portrait?: string; landscape?: string }[];
   servingSize?: { quantity?: Quantity };
   times?: { type: string; quantity?: Quantity }[];
   recipeIngredientGroups?: { recipeIngredients?: Ingredient[] }[];

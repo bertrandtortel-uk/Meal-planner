@@ -3,6 +3,7 @@ import {
   $, api, attempt, el, formatDate, localToday, onConfirmedClick, readNumber, say, show, span,
 } from "./common.js";
 import { openPlanButton } from "./generate.js";
+import { isCookidoo, photo } from "./photos.js";
 
 const MAIN_MEALS = ["Breakfast", "Lunch", "Dinner"];
 const MEAL_ORDER = [...MAIN_MEALS, "Snack"];
@@ -25,7 +26,6 @@ const mondayOf = (text) => addDays(text, -((toDate(text).getUTCDay() + 6) % 7));
 const figures = ({ kcal, protein }) =>
   [kcal !== null && `${whole(kcal)} kcal`, protein !== null && `${whole(protein)} g protein`].filter(Boolean).join(", ");
 
-const isCookidoo = (r) => /^https?:\/\/([\w-]+\.)*cookidoo\./i.test(r?.url ?? "");
 const dislikedDish = (title) => data.dislikes.some((d) => d.kind === "recipe" && d.name.toLowerCase() === title.toLowerCase());
 const savedRecipe = (id) => data.recipes.find((r) => r.id === id);
 const currentStart = () => weekStart ?? mondayOf(localToday());
@@ -40,21 +40,20 @@ function dayTotal(meals) {
   return figures({ kcal: totals[0], protein: totals[1] });
 }
 
-/** A card: a small label, a name, and a line of details. */
-function tile(label, main, detail, onclick) {
+/** A card: a photo, a small label, a name, and a line of details. */
+function tile(recipe, label, main, detail, onclick) {
   return el(
     "button",
     { type: "button", className: "tile", onclick },
-    label && span("label", label),
-    span("main", main),
-    detail && span("detail", detail),
+    photo(recipe),
+    el("span", { className: "text" }, label && span("label", label), span("main", main), detail && span("detail", detail)),
   );
 }
 
 function mealTile(m) {
   const saved = savedRecipe(m.recipeId);
-  const detail = [figures(m), saved?.minutes && `${saved.minutes} min`, isCookidoo(saved) && "Cookidoo", m.note];
-  return tile(m.meal, m.title, detail.filter(Boolean).join(" · "), () => openMeal(m));
+  const detail = [figures(m), saved?.minutes && `${saved.minutes} min`, m.note];
+  return tile(saved, m.meal, m.title, detail.filter(Boolean).join(" · "), () => openMeal(m));
 }
 
 /** One day: its meals, then a button for each main meal still empty. */
@@ -64,7 +63,7 @@ function daySection(date, meals) {
   const name = date === localToday() ? "Today" : day(date, { weekday: "long" });
   return el(
     "section",
-    { className: "day", id: `day-${date}` },
+    { className: date === localToday() ? "day today" : "day", id: `day-${date}` },
     el(
       "h2",
       { className: "day-title" },
@@ -149,7 +148,23 @@ async function changeWeek(days) {
   if (!worked) weekStart = previous;
 }
 
-/** A recipe's facts, link, ingredients and method. */
+/** Facts such as the calories and the time, each in its own box. */
+function facts(...items) {
+  const shown = items.filter(([value]) => value !== null && value !== undefined);
+  return shown.length
+    ? el("ul", { className: "facts" }, ...shown.map(([value, name]) => el("li", {}, el("strong", {}, String(value)), name)))
+    : null;
+}
+
+const recipeFacts = ({ kcal, protein }, saved) =>
+  facts(
+    [kcal === null ? null : whole(kcal), "kcal"],
+    [protein === null ? null : `${whole(protein)} g`, "protein"],
+    [saved?.minutes ?? null, "minutes"],
+    [saved?.servings ?? null, "servings"],
+  );
+
+/** A recipe's link, ingredients and method. */
 function cooking(saved, ingredientsText) {
   const ingredients = (ingredientsText ?? "").split("\n").filter((line) => line.trim());
   return [
@@ -168,16 +183,16 @@ function cooking(saved, ingredientsText) {
 
 function renderCooking() {
   const saved = savedRecipe(meal?.recipeId);
-  const summary =
-    meal && [`${meal.meal}, ${formatDate(meal.date)}`, figures(meal), saved?.minutes && `${saved.minutes} min`]
-      .filter(Boolean)
-      .join(" · ");
   $("meal-cook").replaceChildren(
-    ...[
-      meal && el("p", { className: "hint" }, summary),
-      meal?.note && el("p", {}, meal.note),
-      ...(meal ? cooking(saved, saved?.ingredients || meal.ingredients) : []),
-    ].filter(Boolean),
+    ...(meal
+      ? [
+          isCookidoo(saved) && photo(saved, "large"),
+          el("p", { className: "when" }, `${meal.meal}, ${formatDate(meal.date)}`),
+          recipeFacts(meal, saved && { minutes: saved.minutes }),
+          meal.note && el("p", {}, meal.note),
+          ...cooking(saved, saved?.ingredients || meal.ingredients),
+        ].filter(Boolean)
+      : []),
   );
 }
 
@@ -282,9 +297,9 @@ function renderRecipes(message = "") {
   );
   $("recipe-list").replaceChildren(
     ...found.map((r) => {
-      const detail = [figures(r), r.minutes && `${r.minutes} min`].filter(Boolean).join(" · ");
-      const label = [isCookidoo(r) && "Cookidoo", dislikedDish(r.name) && "Didn't like"].filter(Boolean).join(" · ");
-      return el("li", {}, tile(label, r.name, detail, () => openRecipe(r)));
+      const detail = [r.kcal !== null && `${whole(r.kcal)} kcal`, r.minutes && `${r.minutes} min`].filter(Boolean).join(" · ");
+      const label = dislikedDish(r.name) ? "Didn't like" : isCookidoo(r) ? "Cookidoo" : "";
+      return el("li", {}, tile(r, label, r.name, detail, () => openRecipe(r)));
     }),
   );
   const none = data.recipes.length
@@ -313,14 +328,8 @@ export async function openRecipes(message = "") {
 function openRecipe(saved) {
   recipe = saved;
   $("recipe-title").textContent = saved.name;
-  const facts = [
-    figures(saved) && `${figures(saved)} a serving`,
-    saved.minutes && `${saved.minutes} min`,
-    saved.servings && `serves ${saved.servings}`,
-  ];
   $("recipe-view").replaceChildren(
-    el("p", { className: "hint" }, facts.filter(Boolean).join(" · ")),
-    ...cooking(saved, saved.ingredients),
+    ...[isCookidoo(saved) && photo(saved, "large"), recipeFacts(saved, saved), ...cooking(saved, saved.ingredients)].filter(Boolean),
   );
   show("recipe");
 }

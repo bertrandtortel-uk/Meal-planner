@@ -78,6 +78,8 @@ const MIGRATIONS: string[][] = [
     `CREATE TABLE ai_usage (id TEXT PRIMARY KEY, month TEXT NOT NULL, cost REAL NOT NULL)`,
     `CREATE TABLE plan_targets (id INTEGER PRIMARY KEY CHECK (id = 1), kcal INTEGER, protein REAL)`,
   ],
+  // Where each Cookidoo recipe's photo is.
+  [`CREATE TABLE cookidoo_images (id TEXT PRIMARY KEY, image TEXT NOT NULL)`],
 ];
 
 let ready: Promise<void> | undefined;

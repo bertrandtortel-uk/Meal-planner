@@ -7,6 +7,7 @@ import { CookidooError, type CookidooEnv } from "./cookidoo/env";
 import { deleteDislike, dislikeInput, listDislikes, saveDislikes } from "./dislikes";
 import { generateInput, type GenerateEnv, generatePlan, getTargets } from "./generate";
 import { handleMcp } from "./mcp";
+import { findPhotos, photosInput } from "./photos";
 import {
   deletePlanned,
   deleteRecipe,
@@ -96,6 +97,10 @@ api.delete("/dislikes", async (c) => {
   await deleteDislike(c.env.DB, c.req.query("kind") ?? "", c.req.query("name") ?? "");
   return c.json({ ok: true });
 });
+api.use("/photos", requireSession);
+api.post("/photos", async (c) =>
+  c.json(await findPhotos(c.env, parse(photosInput, await c.req.json().catch(() => null)).urls)),
+);
 api.use("/seasonal", requireSession);
 api.get("/seasonal", async (c) => c.json(await seasonalPicks(c.env, parse(date, c.req.query("date")))));
 api.use("/recipes/*", requireSession);

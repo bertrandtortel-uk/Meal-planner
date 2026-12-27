@@ -38,6 +38,29 @@
     </div>
     <nav class="strip" id="week-strip" aria-label="Days"></nav>
     <p class="message" id="week-message" role="status"></p>
+    <details id="meal-preferences">
+      <summary><span>What to plan around</span><span class="side"></span></summary>
+      <form id="preferences-form" novalidate>
+        <label for="preferences-likes">Preferences</label>
+        <textarea id="preferences-likes" maxlength="3000" rows="4" placeholder="Cooking for two, 30 minutes on weekdays, no mushrooms…"></textarea>
+        <label for="preferences-use">To use up or cook soon</label>
+        <textarea id="preferences-use" maxlength="3000" rows="3" placeholder="Half a bag of spinach, want to try miso salmon…"></textarea>
+        <button class="secondary" id="preferences-save">Save</button>
+        <p class="message" id="preferences-message" role="status"></p>
+      </form>
+    </details>
+    <details id="dislikes">
+      <summary><span>Didn't like</span><span class="side"></span></summary>
+      <ul class="rows" id="dislike-list"></ul>
+      <form id="dislike-add" novalidate>
+        <label for="dislike-new">A vegetable, fruit, spice or other food</label>
+        <div class="copy-row">
+          <div><input id="dislike-new" maxlength="80" autocomplete="off"></div>
+          <button id="dislike-add-button">Add</button>
+        </div>
+        <p class="message" id="dislikes-message" role="status"></p>
+      </form>
+    </details>
     <div class="hero" id="plan-block" hidden>
       <h2>Plan with Claude</h2>
       <p id="plan-hint"></p>
@@ -72,29 +95,6 @@
       <p class="message" id="plan-message" role="status"></p>
     </div>
     <div id="meal-days"></div>
-    <details id="meal-preferences">
-      <summary><span>What to plan around</span><span class="side"></span></summary>
-      <form id="preferences-form" novalidate>
-        <label for="preferences-likes">Preferences</label>
-        <textarea id="preferences-likes" maxlength="3000" rows="4" placeholder="Cooking for two, 30 minutes on weekdays, no mushrooms…"></textarea>
-        <label for="preferences-use">To use up or cook soon</label>
-        <textarea id="preferences-use" maxlength="3000" rows="3" placeholder="Half a bag of spinach, want to try miso salmon…"></textarea>
-        <button class="secondary" id="preferences-save">Save</button>
-        <p class="message" id="preferences-message" role="status"></p>
-      </form>
-    </details>
-    <details id="dislikes">
-      <summary><span>Didn't like</span><span class="side"></span></summary>
-      <ul class="rows" id="dislike-list"></ul>
-      <form id="dislike-add" novalidate>
-        <label for="dislike-new">A vegetable, fruit, spice or other food</label>
-        <div class="copy-row">
-          <div><input id="dislike-new" maxlength="80" autocomplete="off"></div>
-          <button id="dislike-add-button">Add</button>
-        </div>
-        <p class="message" id="dislikes-message" role="status"></p>
-      </form>
-    </details>
   </main>
 
   <main id="meal" hidden>

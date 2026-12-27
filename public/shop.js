@@ -1,46 +1,66 @@
-// The Shop tab: a preview of ordering on Tesco, with made-up products and prices kept only on this screen.
-// It calls no server, so it cannot search Tesco, sign in, or touch a basket, a slot or a payment.
-import { $, el, say, show, span } from "./common.js";
+// The Shop tab: a preview of ordering on Tesco. The list, slots and basket are made up and kept only on this
+// screen. Products, photos and prices come from the public Tesco search: no sign-in, so no basket or payment.
+import { $, api, attempt, el, say, show, span } from "./common.js";
 
 const money = (pence) => `£${(pence / 100).toFixed(2)}`;
-
-// [aisle, what the recipes need, what it is for, [product, pence, offer], another product to swap to]
-const PLANNED = [
-  ["Fruit and veg", "Asparagus, 250 g", "Roast asparagus and salmon tray", ["Tesco Asparagus Tips 250g", 200], ["Tesco Finest Asparagus 230g", 275]],
-  ["Fruit and veg", "New potatoes, 300 g", "Roast asparagus and salmon tray", ["Tesco New Potatoes 1kg", 125], ["Tesco Finest Jersey Royals 500g", 220]],
-  ["Fruit and veg", "Leeks, 3", "Creamy leek and chicken traybake", ["Tesco Leeks 500g", 130], ["Tesco Organic Leeks 350g", 180]],
-  ["Fruit and veg", "Lemons, 2", "Two dinners", ["Tesco Lemons 4 Pack", 110], ["Tesco Unwaxed Lemons 3 Pack", 135]],
-  ["Meat and fish", "Salmon fillets, 2", "Roast asparagus and salmon tray", ["Tesco 2 Salmon Fillets 240g", 425, "Clubcard £3.75"], ["Tesco Finest 2 Salmon Fillets 220g", 550]],
-  ["Meat and fish", "Chicken thighs, 4", "Creamy leek and chicken traybake", ["Tesco Boneless Chicken Thighs 600g", 395], ["Tesco Free Range Chicken Thighs 500g", 525]],
-  ["Meat and fish", "Prawns, 200 g", "Courgette and prawn linguine", ["Tesco Raw King Prawns 180g", 325, "Clubcard £2.75"], ["Tesco Frozen King Prawns 400g", 600]],
-  ["Chilled", "Crème fraîche, 100 g", "Creamy leek and chicken traybake", ["Tesco Half Fat Crème Fraîche 300ml", 115], ["Tesco Crème Fraîche 300ml", 125]],
-  ["Chilled", "Feta, 80 g", "Courgette and feta frittata", ["Tesco Greek Feta 200g", 190], ["Tesco Finest Barrel Aged Feta 200g", 275]],
-  ["Cupboard", "Butter beans, 1 can", "Creamy leek and chicken traybake", ["Tesco Butter Beans 400g", 55], ["Napolina Butter Beans 400g", 100]],
-  ["Cupboard", "Linguine, 180 g", "Courgette and prawn linguine", ["Tesco Linguine 500g", 75], ["De Cecco Linguine 500g", 190, "Clubcard £1.40"]],
-];
-const AT_HOME = [
-  ["At home", "Eggs, 6", "In your fridge", ["Tesco 6 Free Range Eggs", 165], ["Tesco 12 Free Range Eggs", 300]],
-  ["At home", "Olive oil", "In your cupboard", ["Tesco Olive Oil 500ml", 475], ["Filippo Berio Olive Oil 500ml", 650]],
-];
 const SLOTS = [
   ["Sat 9–10am", 450], ["Sat 6–7pm", 350], ["Sun 10–11am", 450], ["Mon 8–9pm", 150],
 ];
 
-const fresh = () => [...PLANNED, ...AT_HOME].map(([aisle, need, why, first, second]) => ({
-  aisle, need, why, choices: [first, second], choice: 0, quantity: 1, wanted: aisle !== "At home", open: false,
-}));
-
-let items = fresh();
+let items = []; // the list, each line with its Tesco products once found
+let loading = false;
+let run = 0; // goes up on a fresh start, so that an earlier search's answers are dropped
 let slot = null;
 let filling; // the timer while the pretend basket fills
 let filled = false;
 
-/** What one pack costs, with the Clubcard price where there is one. */
-const price = ([, pence, offer]) => (offer ? Math.round(Number(offer.split("£")[1]) * 100) : pence);
-const chosen = (item) => item.choices[item.choice];
-const basket = () => items.filter((item) => item.wanted);
-const total = () => basket().reduce((sum, item) => sum + price(chosen(item)) * item.quantity, 0);
-const count = () => basket().reduce((sum, item) => sum + item.quantity, 0);
+const chosen = (item) => item.products?.[item.choice];
+const basket = () => items.filter((item) => item.wanted && chosen(item));
+const sum = (of) => basket().reduce((total, item) => total + of(chosen(item)) * item.quantity, 0);
+const total = () => sum((product) => product.pay);
+const count = () => basket().reduce((all, item) => all + item.quantity, 0);
+
+function choose(item, i) {
+  item.choice = i;
+  item.quantity = item.products[i].packs;
+}
+
+/** Looks up the lines still without products, one after another. */
+async function search() {
+  if (loading) return;
+  loading = true;
+  const mine = run;
+  await attempt("shop-message", async () => {
+    say("shop-message", "");
+    if (!items.length) {
+      const list = await api("GET", "/shop");
+      if (mine !== run) return;
+      items = list.items.map((item) => ({ ...item, wanted: item.aisle !== "At home", quantity: 1, choice: 0, open: false }));
+      render();
+    }
+    for (const [i, item] of items.entries()) {
+      if (item.products) continue;
+      const { products } = await api("GET", `/shop/${i}`);
+      if (mine !== run) return;
+      item.products = products;
+      if (products.length) choose(item, 0);
+      render();
+    }
+  });
+  loading = false;
+  if (mine !== run) return search();
+  render();
+}
+
+const picture = (product) => {
+  const frame = el("span", { className: "shot" });
+  if (product?.image) {
+    const img = el("img", { alt: "", loading: "lazy", decoding: "async", src: product.image });
+    img.onerror = () => img.remove();
+    frame.append(img);
+  }
+  return frame;
+};
 
 function quantity(item) {
   const step = (by) => () => {
@@ -57,8 +77,17 @@ function quantity(item) {
 }
 
 function row(item) {
-  const [name, pence, offer] = chosen(item);
-  const tick = el("input", { type: "checkbox", checked: item.wanted, "aria-label": `Buy ${name}` });
+  const product = chosen(item);
+  if (!product) {
+    const state = item.products ? "Nothing suitable found on Tesco" : loading ? "Searching Tesco…" : "Not looked up yet";
+    return el(
+      "li",
+      { className: "shop-row off" },
+      picture(),
+      el("div", { className: "text" }, span("main", item.need), span("detail", state)),
+    );
+  }
+  const tick = el("input", { type: "checkbox", checked: item.wanted, "aria-label": `Buy ${product.title}` });
   tick.onchange = () => {
     item.wanted = tick.checked;
     render();
@@ -72,36 +101,39 @@ function row(item) {
     "li",
     { className: item.wanted ? "shop-row" : "shop-row off" },
     tick,
+    picture(product),
     el(
       "div",
       { className: "text" },
-      span("main", name),
+      span("main", product.title),
       span("detail", `${item.need} · ${item.why}`),
-      offer && span("offer", offer),
+      product.offer && span("offer", product.offer),
       el("div", { className: "shop-actions" }, change, item.quantity > 1 && span("detail", `× ${item.quantity}`)),
       item.open && el(
         "div",
         { className: "swap" },
-        ...item.choices.map((product, i) =>
+        ...item.products.map((other, i) =>
           el(
             "button",
             {
               type: "button",
               "aria-pressed": String(i === item.choice),
               onclick: () => {
-                item.choice = i;
+                choose(item, i);
                 item.wanted = true;
                 render();
               },
             },
-            span("", product[0]),
-            span("", money(price(product))),
+            picture(other),
+            span("name", other.title),
+            span("", money(other.pay)),
           ),
         ),
         quantity(item),
+        el("a", { href: product.url, target: "_blank", rel: "noopener noreferrer" }, "See it on Tesco"),
       ),
     ),
-    el("div", { className: "cost" }, money(price(chosen(item)) * item.quantity), offer && el("s", {}, money(pence * item.quantity))),
+    el("div", { className: "cost" }, money(product.pay * item.quantity), product.pay < product.price && el("s", {}, money(product.price * item.quantity))),
   );
 }
 
@@ -114,8 +146,11 @@ function renderList() {
     ]),
   );
   $("shop-total").textContent = money(total());
-  $("shop-count").textContent = `${count()} item${count() === 1 ? "" : "s"}, estimated`;
-  $("shop-send").disabled = !count() || Boolean(filling);
+  $("shop-count").textContent = `${count()} item${count() === 1 ? "" : "s"}${loading ? " so far" : ""}`;
+  const saved = sum((product) => product.price - product.pay);
+  $("shop-saving").textContent = saved ? `${money(saved)} saved with Clubcard` : "";
+  $("shop-send").disabled = !count() || loading || Boolean(filling);
+  $("shop-retry").hidden = loading || items.every((item) => item.products);
 }
 
 function renderBasket() {
@@ -142,8 +177,9 @@ function renderBasket() {
       el(
         "li",
         {},
-        span("", `${item.quantity > 1 ? `${item.quantity} × ` : ""}${chosen(item)[0]}`),
-        span("", money(price(chosen(item)) * item.quantity)),
+        picture(chosen(item)),
+        span("name", `${item.quantity > 1 ? `${item.quantity} × ` : ""}${chosen(item).title}`),
+        span("", money(chosen(item).pay * item.quantity)),
       ),
     ),
   );
@@ -164,10 +200,11 @@ function render() {
 export async function openShop() {
   render();
   show("shop");
+  search();
 }
 
 $("shop-send").addEventListener("click", () => {
-  const names = basket().map((item) => chosen(item)[0]);
+  const names = basket().map((item) => chosen(item).title);
   let done = 0;
   $("shop-send").disabled = true;
   const next = () => {
@@ -196,9 +233,12 @@ $("shop-reset").addEventListener("click", () => {
   clearTimeout(filling);
   filling = undefined;
   filled = false;
-  items = fresh();
+  items = [];
+  run++;
   slot = null;
   say("shop-message", "");
   render();
+  search();
   window.scrollTo({ top: 0 });
 });
+$("shop-retry").addEventListener("click", search);

@@ -1,5 +1,6 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
+import { BasketeerError } from "basketeer";
 import { login, logout, requirePassphraseSet, requireSession } from "./auth";
 import { aiStatus } from "./ai";
 import { createClaudeKey, deleteClaudeKey, getClaudeKey, requireClaudeKey } from "./claude-key";
@@ -25,6 +26,8 @@ import {
   saveRecipe,
 } from "./meals";
 import { ensureSchema } from "./schema";
+import { NEEDS, shopLine, shopList } from "./shop";
+import { tescoSearch } from "./tesco";
 import {
   addStock,
   confirmInput,
@@ -75,6 +78,22 @@ api.post("/claude-key", async (c) => c.json({ key: await createClaudeKey(c.env.D
 api.delete("/claude-key", async (c) => {
   await deleteClaudeKey(c.env.DB);
   return c.json({ ok: true });
+});
+
+// The Shop tab: a made-up list, and for each line what Tesco sells today. No Tesco sign-in.
+api.use("/shop/*", requireSession);
+api.use("/shop", requireSession);
+api.get("/shop", (c) => c.json({ items: shopList() }));
+api.get("/shop/:line", async (c) => {
+  const line = Number(c.req.param("line"));
+  if (!NEEDS[line]) return c.notFound();
+  try {
+    return c.json({ products: await shopLine(line, new Date().toISOString().slice(0, 10), tescoSearch()) });
+  } catch (error) {
+    if (!(error instanceof BasketeerError)) throw error;
+    console.error(error);
+    return c.json({ error: "Tesco did not answer. Try again in a minute." }, 502);
+  }
 });
 
 // Everything the Meals screens need, for the week between the two dates.

@@ -9,7 +9,7 @@ const MAX_ITEMS = 10;
 
 export type Search = (query: string, limit: number) => Promise<Awaited<ReturnType<Basketeer["search"]>>["results"]>;
 
-function tescoSearch(): Search {
+export function tescoSearch(): Search {
   // Called through an arrow function: Workers reject `fetch` called with another `this`.
   const client = new Basketeer({ fetchImpl: (input, init) => fetch(input, init) });
   return async (query, limit) => (await client.search(query, { limit })).results;

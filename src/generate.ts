@@ -15,6 +15,7 @@ import {
   listRecipes,
   MEALS,
   nutrients,
+  type PlannedMeal,
   plannedInput,
   planMeals,
   type Recipe,
@@ -127,10 +128,26 @@ async function findRecipes(env: CookidooEnv, searches: string[]): Promise<Found[
 
 export type Generated = { planned: number; wanted: number; cost: number; cookidoo: boolean };
 
-export async function generatePlan(env: GenerateEnv, input: z.output<typeof generateInput>): Promise<Generated> {
+/** Has Claude put a different dish in place of one planned meal, whoever planned it. */
+export async function swapMeal(env: GenerateEnv, mealId: string): Promise<{ meal: PlannedMeal; cost: number }> {
+  const old = (await listPlan(env.DB)).find((m) => m.id === mealId);
+  if (!old) throw new UserError("That meal is no longer in the plan.");
+  const input = generateInput.parse({ from: old.date, to: old.date, meals: [old.meal] });
+  const { cost } = await generatePlan(env, input, old);
+  const meal = (await listPlan(env.DB, old.date, old.date)).find((m) => m.meal === old.meal)!;
+  return { meal, cost };
+}
+
+/** With "replacing", only that meal's place is filled, and with some other dish. */
+export async function generatePlan(
+  env: GenerateEnv,
+  input: z.output<typeof generateInput>,
+  replacing?: PlannedMeal,
+): Promise<Generated> {
   const { from, to, meals, wishes, note, days } = input;
   const [nearby, allSaved, preferences, disliked, stock, kitchen, someday, people] = await Promise.all([
-    listPlan(env.DB, addDays(from, -14), to),
+    // A single meal is also kept different from the days after it.
+    listPlan(env.DB, addDays(from, -14), addDays(to, replacing ? 6 : 0)),
     listRecipes(env.DB),
     getPreferences(env.DB),
     listDislikes(env.DB),
@@ -141,7 +158,8 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
   ]);
   const thermomix = hasThermomix(kitchen);
   // Without a Thermomix, a saved Cookidoo recipe cannot be followed.
-  const saved = allSaved.filter((r) => liked(r, disliked) && (thermomix || !isCookidoo(r.url)));
+  const other = (name: string) => name.toLowerCase() !== replacing?.title.toLowerCase();
+  const saved = allSaved.filter((r) => liked(r, disliked) && other(r.name) && (thermomix || !isCookidoo(r.url)));
   const season = inSeason(from);
   const named = (kind: Dislike["kind"]) =>
     disliked
@@ -152,7 +170,7 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
   const slots: { date: string; meal: (typeof MEALS)[number] }[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     for (const meal of MEALS) {
-      if (!meals.includes(meal) || taken.has(`${day} ${meal}`) || (meal === "Dinner" && days[day] === "out")) continue;
+      if (!meals.includes(meal) || (!replacing && taken.has(`${day} ${meal}`)) || (meal === "Dinner" && days[day] === "out")) continue;
       slots.push({ date: day, meal });
     }
   }
@@ -181,11 +199,12 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
         .join("\n") || "none"
     }`,
     `To fill:\n${slots.map((s) => `${s.date} (${weekday(s.date)}) ${s.meal}`).join("\n")}`,
-    `Already planned around these dates:\n${nearby.map((m) => `${m.date} ${m.meal}: ${m.title}`).join("\n") || "nothing"}`,
+    replacing ? `They do not want ${replacing.title} for this meal: choose a clearly different dish.` : "",
+    `Already planned around these dates:\n${nearby.filter((m) => m.id !== replacing?.id).map((m) => `${m.date} ${m.meal}: ${m.title}`).join("\n") || "nothing"}`,
     `Their saved recipes:\n${
       saved.map((r) => `- ${r.name} (${r.kcal ?? "?"} kcal, ${r.protein ?? "?"} g, ${r.minutes ?? "?"} min)`).join("\n") || "none"
     }`,
-  ].join("\n\n");
+  ].filter(Boolean).join("\n\n");
 
   // Cookidoo is only searched when there is a Thermomix to cook its recipes with.
   let found: Found[] = [];
@@ -199,7 +218,9 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
       effort: "low",
     });
     searchCost = first.cost;
-    found = (await findRecipes(env, first.answer.searches)).filter((r) => liked(r, disliked));
+    // One meal needs fewer searches than a week.
+    const searches = first.answer.searches.slice(0, replacing ? 3 : SEARCHES);
+    found = (await findRecipes(env, searches)).filter((r) => liked(r, disliked) && other(r.name.slice(0, 80)));
   }
   const recipes = thermomix
     ? `\n\nRecipes found on Cookidoo (ingredients are for all the servings):\n${JSON.stringify(
@@ -212,14 +233,16 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
       kitchen.equipment.length ? ", or a dish for their other equipment, with its method" : ""
     }.`,
     schema: weekPlan,
-    // Room for a week of dishes with their steps written out.
-    maxTokens: 24_000,
+    // Room for a week of dishes with their steps written out. One dish needs less set aside from the month's limit.
+    maxTokens: replacing ? 8000 : 24_000,
     effort: "medium",
   });
 
   // A dish of Claude's own is checked against the dislikes too.
-  const welcome = second.answer.meals.filter((m) => m.from !== "own" || liked({ name: m.title, ingredients: m.ingredients }, disliked));
-  const planned = await save(env.DB, welcome, slots, saved, found, allSaved);
+  const welcome = second.answer.meals.filter(
+    (m) => m.from !== "own" || (other(m.title) && liked({ name: m.title, ingredients: m.ingredients }, disliked)),
+  );
+  const planned = await save(env.DB, welcome, slots, saved, found, allSaved, Boolean(replacing));
   // cookidoo is false only when it was wanted and did not answer.
   return { planned, wanted: slots.length, cost: searchCost + second.cost, cookidoo: !thermomix || found.length > 0 };
 }
@@ -232,6 +255,7 @@ async function save(
   saved: Recipe[],
   found: Found[],
   allSaved: Recipe[],
+  replaceMine: boolean,
 ): Promise<number> {
   const open = new Set(slots.map((s) => `${s.date} ${s.meal}`));
   const byName = new Map(saved.map((r) => [r.name.toLowerCase(), r]));
@@ -323,6 +347,6 @@ async function save(
     return result.success ? [result.data] : [];
   });
   if (!planned.length) throw new UserError("Claude did not return any meals that could be saved. Please try again.");
-  const kept = await planMeals(db, planned, false);
+  const kept = await planMeals(db, planned, replaceMine);
   return planned.length - kept.length;
 }

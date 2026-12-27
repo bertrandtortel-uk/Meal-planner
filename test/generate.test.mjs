@@ -184,12 +184,31 @@ test("the kitchen decides how dishes are chosen, and a dish of Claude's own keep
   await call("PUT", "/kitchen", { equipment: [], notes: "" });
 });
 
+test("a held meal is swapped for a different dish, even one the user put in", async () => {
+  const id = "22222222-2222-4222-8222-222222222222";
+  await call("PUT", `/meals/${id}`, { date: "2026-10-06", meal: "Dinner", title: "Toast" });
+  const own = (title) => meal("2026-10-06", { from: "own", recipe: "", title });
+
+  // The same dish again is not a swap, and the meal stays.
+  answers = [{ searches: [] }, { meals: [own("toast")] }];
+  assert.match((await (await call("POST", `/meals/${id}/swap`)).json()).error, /did not return any meals/);
+
+  answers = [{ searches: [] }, { meals: [own("Omelette")] }];
+  const done = await (await call("POST", `/meals/${id}/swap`)).json();
+  assert.equal(done.meal.title, "Omelette");
+  assert.match(asked.at(-1).body.messages[0].content, /They do not want Toast/);
+  assert.equal(asked.at(-1).body.max_tokens, 8000);
+  const week = await (await call("GET", "/meals?from=2026-10-06&to=2026-10-06")).json();
+  assert.deepEqual(week.meals.map((m) => m.title), ["Omelette"]);
+  await call("DELETE", `/meals/${done.meal.id}`);
+});
+
 test("a refused key costs nothing, and the monthly limit stops further calls", async () => {
   refuse = true;
   const refused = await (await call("POST", "/generate", request)).json();
   assert.match(refused.error, /refused your key/);
   refuse = false;
-  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.42");
+  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.66");
 
   // Each run costs 12 cents, and the second call of a run sets aside about 32, so some way under $1 it stops.
   let error;

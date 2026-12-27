@@ -172,6 +172,7 @@ a.primary { display: flex; align-items: center; justify-content: center; border-
 h2.day-title { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 0 .75rem; margin-top: 1.5rem; }
 h2.day-title .side { font-weight: 400; }
 .day.today h2.day-title { color: var(--accent); }
+.cards .tile { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .cards { list-style: none; margin: 0; padding: 0; display: grid; gap: .625rem; }
 
 /* A meal or recipe card: its photo, then its name */
@@ -273,3 +274,11 @@ ol.hint { padding-left: 1.25rem; }
 .day-pick { display: flex; align-items: center; gap: .75rem; margin-top: .375rem; }
 .day-pick label { flex: 1; margin: 0; }
 .day-pick select { flex: none; width: 11rem; height: 2.75rem; color: var(--ink); }
+
+/* What a long press on a planned meal offers, at the bottom of the screen */
+dialog { width: 100%; max-width: 30rem; margin: auto auto 0; padding: 1.25rem 1.25rem calc(1rem + env(safe-area-inset-bottom)); border: 0; border-radius: 1.25rem 1.25rem 0 0; background: var(--bg); color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog h2 { margin: 0; }
+dialog .when { margin: 0; }
+dialog .secondary { width: 100%; margin-top: .75rem; }
+dialog .hint { text-align: center; }

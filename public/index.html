@@ -100,8 +100,22 @@
       </form>
       <p class="message" id="plan-message" role="status"></p>
     </div>
+    <p class="hint" id="swap-hint" hidden>Press and hold a meal to change it.</p>
     <div id="meal-days"></div>
   </main>
+
+  <dialog id="swap" aria-labelledby="swap-title">
+    <p class="when" id="swap-when"></p>
+    <h2 id="swap-title"></h2>
+    <p class="message" id="swap-message" role="status"></p>
+    <div id="swap-choices">
+      <button type="button" class="primary" id="swap-auto">Pick something else for me</button>
+      <p class="hint">Claude chooses, for a few cents.</p>
+      <button type="button" class="secondary" id="swap-manual">Change it myself</button>
+    </div>
+    <button type="button" class="secondary" id="swap-undo" hidden>Undo</button>
+    <button type="button" class="quiet centred" id="swap-close">Cancel</button>
+  </dialog>
 
   <main id="meal" hidden>
     <header>

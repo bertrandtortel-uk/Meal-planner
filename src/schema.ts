@@ -54,6 +54,25 @@ const MIGRATIONS: string[][] = [
       blocked_until INTEGER NOT NULL
     )`,
   ],
+  // What the user did not like after eating it.
+  [
+    `CREATE TABLE dislikes (
+      kind TEXT NOT NULL CHECK (kind IN ('ingredient', 'recipe')),
+      name TEXT NOT NULL COLLATE NOCASE,
+      note TEXT NOT NULL DEFAULT '',
+      dish TEXT NOT NULL DEFAULT '',
+      PRIMARY KEY (kind, name)
+    )`,
+  ],
+  // What Cookidoo offered for each seasonal food, so that a week's picks stay the same.
+  [
+    `CREATE TABLE seasonal_recipes (
+      week TEXT NOT NULL,
+      food TEXT NOT NULL,
+      recipes TEXT NOT NULL,
+      PRIMARY KEY (week, food)
+    )`,
+  ],
   // The Plan button: what each Claude API call cost, for the monthly limit, and the daily targets it plans to.
   [
     `CREATE TABLE ai_usage (id TEXT PRIMARY KEY, month TEXT NOT NULL, cost REAL NOT NULL)`,

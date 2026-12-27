@@ -134,12 +134,25 @@ test("fills the empty meals from real recipes and counts the cost", async () => 
   assert.deepEqual([status.ready, status.spent.toFixed(2), status.targets.kcal], [true, "0.12", 2200]);
 });
 
+test("dislikes and the season reach Claude, and a disliked food is never planned", async () => {
+  const added = await call("POST", "/dislikes", { dislikes: [{ kind: "ingredient", name: "leek" }] });
+  assert.equal(added.status, 200);
+  answers = [{ searches: ["soup"] }, { meals: [meal("2026-10-06"), meal("2026-10-06", { from: "own", recipe: "", title: "Leek toast" })] }];
+  const done = await (await call("POST", "/generate", request)).json();
+  assert.match(done.error, /did not return any meals/);
+  const prompt = asked.at(-1).body.messages[0].content;
+  assert.match(prompt, /never to be served: leek/);
+  assert.match(prompt, /In season in the UK.*pumpkin/);
+  assert.doesNotMatch(prompt, /3 leeks/);
+  await call("DELETE", "/dislikes?kind=ingredient&name=leek");
+});
+
 test("a refused key costs nothing, and the monthly limit stops further calls", async () => {
   refuse = true;
   const refused = await (await call("POST", "/generate", request)).json();
   assert.match(refused.error, /refused your key/);
   refuse = false;
-  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.12");
+  assert.equal((await (await call("GET", "/generate")).json()).spent.toFixed(2), "0.24");
 
   // Each run costs 12 cents, and the second call of a run sets aside about 32, so some way under $1 it stops.
   let error;

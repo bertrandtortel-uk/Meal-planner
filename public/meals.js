@@ -7,12 +7,13 @@ import { openPlanButton } from "./generate.js";
 const MAIN_MEALS = ["Breakfast", "Lunch", "Dinner"];
 const MEAL_ORDER = [...MAIN_MEALS, "Snack"];
 
-let data = { meals: [], recipes: [], preferences: {} };
+let data = { meals: [], recipes: [], preferences: {}, dislikes: [] };
 let weekStart = null; // the Monday shown, or null for this week
 let meal = null; // the planned meal on screen, or null when adding
 let mealId; // stays the same until a save succeeds, so a retry cannot duplicate it
 let recipe = null; // the recipe on screen, or null when adding
 let recipeId;
+let disliking = null; // the dish being disliked: its name and ingredient lines, and the screen to go back to
 const filters = new Set();
 
 const whole = (number) => Math.round(number).toLocaleString("en-GB");
@@ -25,6 +26,7 @@ const figures = ({ kcal, protein }) =>
   [kcal !== null && `${whole(kcal)} kcal`, protein !== null && `${whole(protein)} g protein`].filter(Boolean).join(", ");
 
 const isCookidoo = (r) => /^https?:\/\/([\w-]+\.)*cookidoo\./i.test(r?.url ?? "");
+const dislikedDish = (title) => data.dislikes.some((d) => d.kind === "recipe" && d.name.toLowerCase() === title.toLowerCase());
 const savedRecipe = (id) => data.recipes.find((r) => r.id === id);
 const currentStart = () => weekStart ?? mondayOf(localToday());
 const day = (date, options) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
@@ -116,6 +118,7 @@ function renderWeek() {
     renderWeek();
   };
   openPlanButton(start, addDays(start, 6), reload);
+  renderDislikes();
 }
 
 async function load() {
@@ -211,6 +214,7 @@ function openMeal(planned, preset = {}) {
   $("meal-edit").open = !planned;
   $("meal-edit").querySelector("summary").hidden = !planned;
   $("meal-delete").hidden = !planned;
+  $("meal-dislike").hidden = !planned;
   say("meal-message", "");
   show("meal");
 }
@@ -279,7 +283,8 @@ function renderRecipes(message = "") {
   $("recipe-list").replaceChildren(
     ...found.map((r) => {
       const detail = [figures(r), r.minutes && `${r.minutes} min`].filter(Boolean).join(" · ");
-      return el("li", {}, tile(isCookidoo(r) && "Cookidoo", r.name, detail, () => openRecipe(r)));
+      const label = [isCookidoo(r) && "Cookidoo", dislikedDish(r.name) && "Didn't like"].filter(Boolean).join(" · ");
+      return el("li", {}, tile(label, r.name, detail, () => openRecipe(r)));
     }),
   );
   const none = data.recipes.length
@@ -287,6 +292,17 @@ function renderRecipes(message = "") {
     : "No recipes yet. Ask Claude to find some, or save one by its name and link.";
   say("recipes-message", message || (found.length ? "" : none));
 }
+
+/** The saved recipes as they are now, for screens in other files. */
+export const savedRecipes = () => data.recipes;
+
+/** Opens the form for a new meal with a saved recipe already chosen. */
+export async function planRecipe(savedId) {
+  await load();
+  openMeal(null, { recipeId: savedId });
+}
+
+export { currentStart as shownWeek };
 
 export async function openRecipes(message = "") {
   await load();
@@ -377,3 +393,113 @@ for (const button of document.querySelectorAll("#recipe-filters button")) {
     renderRecipes();
   });
 }
+
+// What was not liked after eating it.
+
+const UNITS =
+  "g|kg|ml|l|oz|lb|tsp|tbsp|teaspoons?|tablespoons?|cups?|pinch(?:es)?|handfuls?|bunch(?:es)?|cloves?|cans?|tins?|packs?|slices?|sprigs?|pieces?|cm";
+
+/** "300 g leeks, sliced" is leeks. A guess, so the screen also takes typed names. */
+function foodName(line) {
+  return line
+    .replace(/\(.*?\)/g, "")
+    .split(",")[0]
+    .replace(/^[-•*\s]*(?:[\d½¼¾⅓⅔.\/–-]+\s*(?:x\s*)?)*/i, "")
+    .replace(new RegExp(`^(?:(?:small|medium|large|heaped|level)\\s+)?(?:(?:${UNITS})\\b\\.?\\s*)*(?:of\\s+)?`, "i"), "")
+    .replace(/^(?:(?:bulbs?|fresh|dried|ground)\s+(?:of\s+)?)+|\s+bulbs?$/gi, "")
+    .trim()
+    .slice(0, 80);
+}
+
+function openDislike(dish, ingredientsText, from) {
+  disliking = { dish: dish.slice(0, 80), from };
+  $("dislike-form").reset();
+  $("dislike-dish").checked = dislikedDish(disliking.dish);
+  $("dislike-dish").nextElementSibling.textContent = `Don't suggest ${disliking.dish} again`;
+  const foods = [...new Set((ingredientsText ?? "").split("\n").map(foodName).filter(Boolean))];
+  $("dislike-foods").hidden = !foods.length;
+  $("dislike-foods").querySelector(".chips").replaceChildren(
+    ...foods.map((food) => {
+      const known = data.dislikes.some((d) => d.kind === "ingredient" && d.name.toLowerCase() === food.toLowerCase());
+      return el(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": String(known),
+          onclick: (event) => {
+            const chip = event.currentTarget;
+            chip.setAttribute("aria-pressed", String(chip.getAttribute("aria-pressed") !== "true"));
+          },
+        },
+        food,
+      );
+    }),
+  );
+  say("dislike-message", "");
+  show("dislike");
+}
+
+$("dislike-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const note = $("dislike-note").value;
+  const { dish, from } = disliking;
+  const foods = [
+    ...[...$("dislike-foods").querySelectorAll('[aria-pressed="true"]')].map((chip) => chip.textContent),
+    ...$("dislike-other").value.split(",").map((food) => food.trim()).filter(Boolean),
+  ];
+  const dislikes = [
+    ...($("dislike-dish").checked ? [{ kind: "recipe", name: dish, note }] : []),
+    ...foods.map((name) => ({ kind: "ingredient", name, note, dish })),
+  ];
+  if (!dislikes.length) return say("dislike-message", "Tick the dish, or choose or type a food.", true);
+  $("dislike-save").disabled = true;
+  await attempt("dislike-message", async () => {
+    await api("POST", "/dislikes", { dislikes });
+    await load();
+    renderDislikes();
+    show(from);
+    const done = "Noted. Find it under Didn't like on the Week tab.";
+    if (from === "meal") return say("meal-message", done);
+    renderRecipes(done);
+    show("recipes");
+  });
+  $("dislike-save").disabled = false;
+});
+
+function renderDislikes() {
+  $("dislikes").querySelector(".side").textContent = data.dislikes.length || "";
+  $("dislike-list").replaceChildren(
+    ...data.dislikes.map(({ kind, name, note, dish }) => {
+      const detail = [kind === "recipe" ? "Whole dish" : dish && `In ${dish}`, note].filter(Boolean).join(" · ");
+      const remove = el("button", { type: "button", "aria-label": `Remove ${name}` }, "Remove");
+      remove.onclick = () =>
+        changeDislikes(() => api("DELETE", `/dislikes?${new URLSearchParams({ kind, name })}`), `Removed ${name}.`);
+      return el("li", {}, el("span", {}, name, detail && el("div", { className: "detail" }, detail)), remove);
+    }),
+  );
+}
+
+/** A change made from the Week tab's list, which stays open. */
+function changeDislikes(action, doneText) {
+  return attempt("dislikes-message", async () => {
+    await action();
+    await load();
+    renderDislikes();
+    say("dislikes-message", doneText);
+  });
+}
+
+$("dislike-add").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const name = $("dislike-new").value.trim();
+  if (!name) return say("dislikes-message", "Type a food first.", true);
+  const worked = await changeDislikes(() => api("POST", "/dislikes", { dislikes: [{ kind: "ingredient", name }] }), `Added ${name}.`);
+  if (worked) $("dislike-new").value = "";
+});
+
+$("meal-dislike").addEventListener("click", () => {
+  const saved = savedRecipe(meal.recipeId);
+  openDislike(meal.title, saved?.ingredients || meal.ingredients, "meal");
+});
+$("recipe-dislike").addEventListener("click", () => openDislike(recipe.name, recipe.ingredients, "recipe"));
+$("dislike-back").addEventListener("click", () => show(disliking.from));

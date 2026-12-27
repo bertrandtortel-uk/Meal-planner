@@ -6,6 +6,7 @@ import { type AiEnv, askClaude } from "./ai";
 import { cookidoo } from "./cookidoo/api";
 import type { CookidooEnv } from "./cookidoo/env";
 import { recipe as readRecipe, type RecipeDetails } from "./cookidoo/shapes";
+import { type Dislike, listDislikes } from "./dislikes";
 import {
   getPreferences,
   listPlan,
@@ -17,6 +18,7 @@ import {
   type Recipe,
   recipeInput,
 } from "./meals";
+import { inSeason, liked } from "./seasonal";
 import { date, UserError } from "./validate";
 
 export type GenerateEnv = AiEnv & CookidooEnv;
@@ -113,11 +115,19 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     .bind(input.kcal, input.protein)
     .run();
 
-  const [nearby, saved, preferences] = await Promise.all([
+  const [nearby, allSaved, preferences, disliked] = await Promise.all([
     listPlan(env.DB, addDays(from, -14), to),
     listRecipes(env.DB),
     getPreferences(env.DB),
+    listDislikes(env.DB),
   ]);
+  const saved = allSaved.filter((r) => liked(r, disliked));
+  const season = inSeason(from);
+  const named = (kind: Dislike["kind"]) =>
+    disliked
+      .filter((d) => d.kind === kind)
+      .map((d) => (d.note ? `${d.name} (${d.note})` : d.name))
+      .join("; ") || "none";
   const taken = new Set(nearby.map((m) => `${m.date} ${m.meal}`));
   const slots: { date: string; meal: (typeof MEALS)[number] }[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
@@ -130,7 +140,8 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     `To use up or cook soon:\n${preferences.toUse || "nothing"}`,
     `Daily targets for one person: ${input.kcal ?? "no"} kcal, ${input.protein ?? "no"} g protein. ` +
       `The meals to fill are only part of a day if a main meal is not among them: leave room for it.`,
-    // Seasonal produce and dislikes are added here.
+    `Foods they did not like, never to be served: ${named("ingredient")}\nDishes they did not like: ${named("recipe")}`,
+    `In season in the UK, to favour where it suits: ${[...season.vegetables, ...season.fruit].join(", ")}`,
     `To fill:\n${slots.map((s) => `${s.date} (${weekday(s.date)}) ${s.meal}`).join("\n")}`,
     `Already planned around these dates:\n${nearby.map((m) => `${m.date} ${m.meal}: ${m.title}`).join("\n") || "nothing"}`,
     `Their saved recipes:\n${
@@ -145,7 +156,7 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     maxTokens: 4000,
     effort: "low",
   });
-  const found = await findRecipes(env, first.answer.searches);
+  const found = (await findRecipes(env, first.answer.searches)).filter((r) => liked(r, disliked));
   const second = await askClaude(env, {
     system: SYSTEM,
     prompt: `${household}\n\nRecipes found on Cookidoo (ingredients are for all the servings):\n${JSON.stringify(
@@ -156,7 +167,9 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     effort: "medium",
   });
 
-  const planned = await save(env.DB, second.answer.meals, slots, saved, found);
+  // A dish of Claude's own is checked against the dislikes too.
+  const welcome = second.answer.meals.filter((m) => m.from !== "own" || liked({ name: m.title, ingredients: m.ingredients }, disliked));
+  const planned = await save(env.DB, welcome, slots, saved, found);
   return { planned, wanted: slots.length, cost: first.cost + second.cost, cookidoo: found.length > 0 };
 }
 

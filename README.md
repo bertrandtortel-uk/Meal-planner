@@ -5,6 +5,7 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 ## Screens
 
 - **Week:** each day's meals, with a button for each empty one, and what to plan around.
+- **Didn't like:** after eating, mark the dish or a vegetable, fruit or spice in it. Claude avoids them when it plans.
 - **Recipes:** search, filters (Cookidoo, quick, high protein), ingredients and a link to the recipe.
 - **Settings:** the key that connects Claude.
 
@@ -15,6 +16,10 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 It uses the Claude API, which is paid by use, separately from a Claude subscription. It is off until the Worker has an `ANTHROPIC_API_KEY` secret (steps are in the app under Settings). A week costs roughly 20 US cents with `claude-opus-5-6`; `claude-sonnet-5-6` is about half. The app stops before a month would pass `AI_MONTHLY_LIMIT_USD` (3). Both are set in `wrangler.jsonc`.
 
 The daily calorie and protein targets are typed into the app, because it cannot read Fit Feeder.
+
+## In season
+
+"In season this week" on the Week tab, and the connector's `get_seasonal_picks` tool, offer a few Cookidoo recipes built on vegetables and fruit that are in season in the UK. The list by month is in `src/seasonal.ts`. The picks change each Monday and use no paid API.
 
 ## Tesco search
 

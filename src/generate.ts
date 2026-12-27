@@ -181,7 +181,8 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     // Soonest to expire come first. The list is cut so that it stays cheap.
     `In their fridge, freezer and cupboards (use what expires soon first; old entries may be gone):\n${describeStock(stock.slice(0, 120)) || "not recorded"}`,
     `Daily targets for one person: ${input.kcal ?? "no"} kcal, ${input.protein ?? "no"} g protein. ` +
-      `The meals to fill are only part of a day if a main meal is not among them: leave room for it.`,
+      `Breakfast is not planned: leave about a quarter of the daily targets for it. ` +
+      `If lunch or dinner is not among the meals to fill, leave room for that too.`,
     `Foods they did not like, never to be served: ${named("ingredient")}\nDishes they did not like: ${named("recipe")}`,
     `In season in the UK, to favour where it suits: ${[...season.vegetables, ...season.fruit].join(", ")}`,
     `Saved recipes they want to try one day (work in one or two where they fit): ${
@@ -222,7 +223,7 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     : "";
   const second = await askClaude(env, {
     system: system(kitchen),
-    prompt: `${household}${recipes}\n\nPlan every meal listed under "To fill", once each. Use "own" for a dish with no recipe above: something simple such as porridge or leftovers${
+    prompt: `${household}${recipes}\n\nPlan every meal listed under "To fill", once each. Use "own" for a dish with no recipe above: something simple such as a sandwich or leftovers${
       kitchen.equipment.length ? ", or a dish for their other equipment, with its method" : ""
     }.`,
     schema: weekPlan,

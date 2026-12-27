@@ -201,7 +201,7 @@ h2.day-title .side { font-weight: 400; }
 #recipe-filters button { flex: none; padding: 0 .75rem; font-size: .8125rem; }
 #meal h1, #recipe h1 { font-size: 1.5rem; }
 #meal-preferences { margin-top: 1.5rem; }
-#meal-preferences summary, #dislikes summary, #meal-edit summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
+#meal-preferences summary, #dislikes summary, #meal-edit summary, #kitchen summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
 #preferences-save { margin-top: .75rem; }
 #dislikes .rows li { display: flex; align-items: center; gap: .75rem; padding: .5rem 0; }
 #dislikes .rows li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }

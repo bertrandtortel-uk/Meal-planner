@@ -267,6 +267,17 @@
 
   <main id="stock" hidden>
     <header><h1>In stock</h1></header>
+    <details id="kitchen">
+      <summary><span>Kitchen equipment</span><span class="side"></span></summary>
+      <p class="hint">Tap what you cook with. Recipes and meal plans are suited to it.</p>
+      <div class="chips" id="kitchen-equipment" aria-label="Equipment"></div>
+      <form id="kitchen-form" novalidate>
+        <label for="kitchen-notes">Anything else (optional)</label>
+        <textarea id="kitchen-notes" maxlength="500" rows="3" placeholder="Thermomix TM6, small air fryer, no grill…"></textarea>
+        <button class="secondary" id="kitchen-save">Save note</button>
+        <p class="message" id="kitchen-message" role="status"></p>
+      </form>
+    </details>
     <div id="stock-capture">
       <div class="chips" id="stock-places" aria-label="Which place">
         <button type="button" aria-pressed="true">Fridge</button>
@@ -329,18 +340,6 @@
     </form>
   </main>
 
-  <main id="kitchen" hidden>
-    <header><h1>Kitchen</h1></header>
-    <p class="hint">Tap what you cook with. Recipes and meal plans are suited to it.</p>
-    <div class="chips" id="kitchen-equipment" aria-label="Equipment"></div>
-    <form id="kitchen-form" novalidate>
-      <label for="kitchen-notes">Anything else (optional)</label>
-      <textarea id="kitchen-notes" maxlength="500" rows="3" placeholder="Thermomix TM6, small air fryer, no grill…"></textarea>
-      <button class="secondary" id="kitchen-save">Save note</button>
-      <p class="message" id="kitchen-message" role="status"></p>
-    </form>
-  </main>
-
   <main id="settings" hidden>
     <header><h1>Settings</h1></header>
     <h2>Connect Claude</h2>
@@ -382,7 +381,6 @@
     <button data-tab="recipes"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#recipes"></use></svg>Recipes</button>
     <button data-tab="week"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#week"></use></svg>Week</button>
     <button data-tab="stock"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#stock"></use></svg>Stock</button>
-    <button data-tab="kitchen"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#kitchen"></use></svg>Kitchen</button>
     <button data-tab="shop"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#shop"></use></svg>Shop</button>
     <button data-tab="settings"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>Settings</button>
   </nav>

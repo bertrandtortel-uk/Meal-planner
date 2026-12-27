@@ -196,6 +196,17 @@ fieldset .chips { margin-top: .25rem; }
 .ingredients { margin: 0; padding: 0; list-style: none; }
 .ingredients li { padding: .5rem 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 
+/* The Plan button */
+.hero summary { justify-content: flex-start; gap: .25rem; margin-top: .5rem; }
+.hero .chips { margin-top: .25rem; }
+.hero .chips button { color: var(--on-hero); border-color: var(--hero-muted); }
+.hero .chips button[aria-pressed="true"] { border-color: var(--lime); background: var(--lime); color: var(--on-lime); }
+.hero .fields { margin-top: .75rem; }
+.hero label { color: var(--hero-muted); }
+.hero input { color: var(--ink); }
+.hero .message:not(:empty) { color: var(--on-hero); font-size: 1rem; }
+ol.hint { padding-left: 1.25rem; }
+
 /* Settings */
 .copy-row { display: flex; align-items: flex-end; gap: .75rem; margin-top: 1rem; }
 .copy-row > div { flex: 1; min-width: 0; }

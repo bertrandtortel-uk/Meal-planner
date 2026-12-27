@@ -73,7 +73,7 @@ const FRUIT_PICKS = 2;
 /** Recipes read for each food, so that there is another to show if one is disliked. */
 const CANDIDATES = 3;
 
-function liked(found: SeasonalRecipe, disliked: Dislike[]): boolean {
+export function liked(found: { name: string; ingredients: string }, disliked: Dislike[]): boolean {
   return !disliked.some((d) =>
     d.kind === "recipe"
       ? d.name.trim().toLowerCase() === found.name.toLowerCase()

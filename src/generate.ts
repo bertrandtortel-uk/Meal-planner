@@ -1,0 +1,253 @@
+// The app's "Plan with Claude" button: fills the empty meals of a week through the Claude API.
+// Two calls to Claude, with our own Cookidoo search between them, so the cost is bounded and links are never made up:
+// 1. Claude chooses what to search for. 2. Claude plans from the recipes found.
+import { z } from "zod";
+import { type AiEnv, askClaude } from "./ai";
+import { cookidoo } from "./cookidoo/api";
+import type { CookidooEnv } from "./cookidoo/env";
+import { recipe as readRecipe, type RecipeDetails } from "./cookidoo/shapes";
+import { type Dislike, listDislikes } from "./dislikes";
+import {
+  getPreferences,
+  listPlan,
+  listRecipes,
+  MEALS,
+  nutrients,
+  plannedInput,
+  planMeals,
+  type Recipe,
+  recipeInput,
+} from "./meals";
+import { inSeason, liked } from "./seasonal";
+import { date, UserError } from "./validate";
+
+export type GenerateEnv = AiEnv & CookidooEnv;
+
+const SEARCHES = 8;
+const PER_SEARCH = 3;
+/** Each one is a request to Cookidoo, and a free Worker may make 50 in all. */
+const CANDIDATES = 18;
+
+const targets = z.object({
+  kcal: nutrients.kcal.nullable().default(null),
+  protein: nutrients.protein.nullable().default(null),
+});
+
+export const generateInput = z
+  .object({ from: date, to: date, meals: z.array(z.enum(MEALS)).min(1, "Choose at least one meal."), ...targets.shape })
+  .refine((v) => v.from <= v.to && addDays(v.from, 6) >= v.to, "Plan at most a week at a time.");
+
+export async function getTargets(db: D1Database): Promise<z.output<typeof targets>> {
+  const row = await db.prepare("SELECT kcal, protein FROM plan_targets WHERE id = 1").first<z.output<typeof targets>>();
+  return row ?? { kcal: null, protein: null };
+}
+
+const addDays = (day: string, days: number) =>
+  new Date(Date.parse(`${day}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+
+const weekday = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", { weekday: "long", timeZone: "UTC" });
+
+const SYSTEM = [
+  "You plan meals for one user of their meal planner app. They shop at Tesco in the UK and cook with a Thermomix.",
+  "Use Cookidoo recipes whenever possible. Follow their preferences, use up what they list, never serve what they dislike, and vary the dishes.",
+  "Leftovers are fine for lunch when that suits the preferences: say so in the note.",
+  "kcal and protein are for one person, per serving.",
+].join(" ");
+
+const searchPlan = z.object({
+  searches: z.array(z.string()).describe(`Up to ${SEARCHES} short Cookidoo searches in English, such as "leek potato soup"`),
+});
+
+const weekPlan = z.object({
+  meals: z.array(
+    z.object({
+      date: z.string(),
+      meal: z.enum(MEALS),
+      from: z.enum(["cookidoo", "saved", "own"]),
+      recipe: z.string().describe("The Cookidoo id, or the saved recipe's exact name. Empty for own"),
+      title: z.string().describe("Name of the dish"),
+      kcal: z.number().describe("For one person"),
+      protein: z.number().describe("Grams for one person"),
+      ingredients: z.string().describe("Only for own: one a line with amounts for one. Otherwise empty"),
+      note: z.string().describe("Short, or empty"),
+    }),
+  ),
+});
+
+type Found = ReturnType<typeof readRecipe>;
+
+/** Searches Cookidoo and reads the best hits. Anything Cookidoo does not answer is left out. */
+async function findRecipes(env: CookidooEnv, searches: string[]): Promise<Found[]> {
+  const hits: string[][] = [];
+  for (const query of searches.slice(0, SEARCHES)) {
+    try {
+      const found = await cookidoo<{ data?: { id: string }[] }>(env, "search", {
+        anonymous: true,
+        query: { query: query.slice(0, 100), languages: env.COOKIDOO_LANGUAGE.split("-")[0], limit: "10" },
+      });
+      hits.push((found.data ?? []).slice(0, PER_SEARCH).map((h) => h.id));
+    } catch (error) {
+      console.error("Cookidoo search", error);
+    }
+  }
+  // The first hit of every search, then the second, so that no search is crowded out.
+  const ids = new Set<string>();
+  for (let i = 0; i < PER_SEARCH; i++) for (const list of hits) if (list[i]) ids.add(list[i]!);
+  const recipes: Found[] = [];
+  for (const id of [...ids].slice(0, CANDIDATES)) {
+    try {
+      recipes.push(readRecipe(env, await cookidoo<RecipeDetails>(env, "recipe", { id, anonymous: true })));
+    } catch (error) {
+      console.error("Cookidoo recipe", id, error);
+    }
+  }
+  return recipes;
+}
+
+export type Generated = { planned: number; wanted: number; cost: number; cookidoo: boolean };
+
+export async function generatePlan(env: GenerateEnv, input: z.output<typeof generateInput>): Promise<Generated> {
+  const { from, to, meals } = input;
+  await env.DB.prepare(
+    `INSERT INTO plan_targets (id, kcal, protein) VALUES (1, ?, ?)
+     ON CONFLICT (id) DO UPDATE SET kcal = excluded.kcal, protein = excluded.protein`,
+  )
+    .bind(input.kcal, input.protein)
+    .run();
+
+  const [nearby, allSaved, preferences, disliked] = await Promise.all([
+    listPlan(env.DB, addDays(from, -14), to),
+    listRecipes(env.DB),
+    getPreferences(env.DB),
+    listDislikes(env.DB),
+  ]);
+  const saved = allSaved.filter((r) => liked(r, disliked));
+  const season = inSeason(from);
+  const named = (kind: Dislike["kind"]) =>
+    disliked
+      .filter((d) => d.kind === kind)
+      .map((d) => (d.note ? `${d.name} (${d.note})` : d.name))
+      .join("; ") || "none";
+  const taken = new Set(nearby.map((m) => `${m.date} ${m.meal}`));
+  const slots: { date: string; meal: (typeof MEALS)[number] }[] = [];
+  for (let day = from; day <= to; day = addDays(day, 1)) {
+    for (const meal of MEALS) if (meals.includes(meal) && !taken.has(`${day} ${meal}`)) slots.push({ date: day, meal });
+  }
+  if (!slots.length) throw new UserError("Those meals are all planned already. Remove one to have it planned again.");
+
+  const household = [
+    `Preferences:\n${preferences.preferences || "none given"}`,
+    `To use up or cook soon:\n${preferences.toUse || "nothing"}`,
+    `Daily targets for one person: ${input.kcal ?? "no"} kcal, ${input.protein ?? "no"} g protein. ` +
+      `The meals to fill are only part of a day if a main meal is not among them: leave room for it.`,
+    `Foods they did not like, never to be served: ${named("ingredient")}\nDishes they did not like: ${named("recipe")}`,
+    `In season in the UK, to favour where it suits: ${[...season.vegetables, ...season.fruit].join(", ")}`,
+    `To fill:\n${slots.map((s) => `${s.date} (${weekday(s.date)}) ${s.meal}`).join("\n")}`,
+    `Already planned around these dates:\n${nearby.map((m) => `${m.date} ${m.meal}: ${m.title}`).join("\n") || "nothing"}`,
+    `Their saved recipes:\n${
+      saved.map((r) => `- ${r.name} (${r.kcal ?? "?"} kcal, ${r.protein ?? "?"} g, ${r.minutes ?? "?"} min)`).join("\n") || "none"
+    }`,
+  ].join("\n\n");
+
+  const first = await askClaude(env, {
+    system: SYSTEM,
+    prompt: `${household}\n\nChoose what to search Cookidoo for, to find recipes for these meals.`,
+    schema: searchPlan,
+    maxTokens: 4000,
+    effort: "low",
+  });
+  const found = (await findRecipes(env, first.answer.searches)).filter((r) => liked(r, disliked));
+  const second = await askClaude(env, {
+    system: SYSTEM,
+    prompt: `${household}\n\nRecipes found on Cookidoo (ingredients are for all the servings):\n${JSON.stringify(
+      found.map(({ url: _, active_minutes: __, difficulty: ___, ...r }) => r),
+    )}\n\nPlan every meal listed under "To fill", once each. Use "own" only for something simple with no recipe, such as porridge or leftovers.`,
+    schema: weekPlan,
+    maxTokens: 16_000,
+    effort: "medium",
+  });
+
+  // A dish of Claude's own is checked against the dislikes too.
+  const welcome = second.answer.meals.filter((m) => m.from !== "own" || liked({ name: m.title, ingredients: m.ingredients }, disliked));
+  const planned = await save(env.DB, welcome, slots, saved, found);
+  return { planned, wanted: slots.length, cost: first.cost + second.cost, cookidoo: found.length > 0 };
+}
+
+/** Saves what Claude chose, leaving out anything that is not one of the meals asked for or a real recipe. */
+async function save(
+  db: D1Database,
+  chosen: z.output<typeof weekPlan>["meals"],
+  slots: { date: string; meal: string }[],
+  saved: Recipe[],
+  found: Found[],
+): Promise<number> {
+  const open = new Set(slots.map((s) => `${s.date} ${s.meal}`));
+  const byName = new Map(saved.map((r) => [r.name.toLowerCase(), r]));
+  const fresh = new Map<string, z.output<typeof recipeInput>>();
+  const whole = (n: number, max: number) => Math.min(max, Math.max(0, Math.round(n)));
+  const entries: { meal: Record<string, unknown>; recipeName?: string }[] = [];
+  for (const m of chosen) {
+    if (!open.delete(`${m.date} ${m.meal}`)) continue;
+    let recipeName: string | undefined;
+    let title = m.title;
+    if (m.from === "saved") {
+      recipeName = byName.get(m.recipe.toLowerCase())?.name;
+      if (!recipeName) continue;
+      title = recipeName;
+    } else if (m.from === "cookidoo") {
+      const source = found.find((r) => r.id === m.recipe);
+      if (!source) continue;
+      recipeName = title = source.name.slice(0, 80);
+      if (!byName.has(recipeName.toLowerCase())) {
+        const result = recipeInput.safeParse({
+          id: crypto.randomUUID(),
+          name: recipeName,
+          url: source.url,
+          servings: source.servings ?? null,
+          minutes: source.minutes || null,
+          kcal: source.kcal ?? whole(m.kcal, 10_000),
+          protein: source.protein ?? whole(m.protein, 1000),
+          ingredients: source.ingredients.slice(0, 3000),
+        });
+        if (!result.success) continue;
+        fresh.set(recipeName.toLowerCase(), result.data);
+      }
+    }
+    // A recipe's own figures are used where it has them.
+    const known = recipeName ? (byName.get(recipeName.toLowerCase()) ?? fresh.get(recipeName.toLowerCase())) : undefined;
+    entries.push({
+      recipeName,
+      meal: {
+        id: crypto.randomUUID(),
+        date: m.date,
+        meal: m.meal,
+        title: title.slice(0, 80),
+        kcal: known?.kcal == null ? whole(m.kcal, 10_000) : null,
+        protein: known?.protein == null ? whole(m.protein, 1000) : null,
+        ingredients: recipeName ? "" : m.ingredients.slice(0, 3000),
+        note: m.note.slice(0, 500),
+      },
+    });
+  }
+
+  // One statement for all the new recipes: a free Worker may only make so many queries.
+  if (fresh.size) {
+    const columns = ["id", "name", "url", "servings", "minutes", "kcal", "protein", "ingredients"];
+    await db
+      .prepare(
+        `INSERT INTO recipes (${columns.join(", ")}, source)
+         SELECT ${columns.map((c) => `value ->> '${c}'`).join(", ")}, 'claude' FROM json_each(?) WHERE true
+         ON CONFLICT DO NOTHING`,
+      )
+      .bind(JSON.stringify([...fresh.values()]))
+      .run();
+  }
+  const ids = new Map((await listRecipes(db)).map((r) => [r.name.toLowerCase(), r.id]));
+  const planned = entries.flatMap(({ meal, recipeName }) => {
+    const result = plannedInput.safeParse({ ...meal, recipeId: ids.get(recipeName?.toLowerCase() ?? "") ?? null });
+    return result.success ? [result.data] : [];
+  });
+  if (!planned.length) throw new UserError("Claude did not return any meals that could be saved. Please try again.");
+  const kept = await planMeals(db, planned, false);
+  return planned.length - kept.length;
+}

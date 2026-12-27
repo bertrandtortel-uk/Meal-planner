@@ -1,6 +1,6 @@
 # Meal Planner
 
-A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app (`public/`) and a D1 database. Claude does the planning in chat through the app's MCP server.
+A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app (`public/`) and a D1 database. Claude does the planning in chat through the app's MCP server, or from the app's own **Plan** button, which calls the Claude API.
 
 ## Screens
 
@@ -8,6 +8,14 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 - **Didn't like:** after eating, mark the dish or a vegetable, fruit or spice in it. Claude avoids them when it plans.
 - **Recipes:** search, filters (Cookidoo, quick, high protein), ingredients and a link to the recipe.
 - **Settings:** the key that connects Claude.
+
+## The Plan button
+
+**Plan the empty meals** on the Week tab fills the week's gaps. It asks Claude what to search for, searches Cookidoo itself (so links are never made up), then asks Claude to plan from what it found.
+
+It uses the Claude API, which is paid by use, separately from a Claude subscription. It is off until the Worker has an `ANTHROPIC_API_KEY` secret (steps are in the app under Settings). A week costs roughly 20 US cents with `claude-opus-5-6`; `claude-sonnet-5-6` is about half. The app stops before a month would pass `AI_MONTHLY_LIMIT_USD` (3). Both are set in `wrangler.jsonc`.
+
+The daily calorie and protein targets are typed into the app, because it cannot read Fit Feeder.
 
 ## In season
 

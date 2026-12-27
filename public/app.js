@@ -1,4 +1,5 @@
 import { $, api, say, show } from "./common.js";
+import { showApiStatus } from "./generate.js";
 import { openRecipes, openWeek } from "./meals.js";
 import "./seasonal.js";
 
@@ -15,6 +16,7 @@ async function refreshKey(newKey = "") {
 
 async function openSettings() {
   await refreshKey();
+  await showApiStatus();
   say("claude-message", "");
   show("settings");
 }

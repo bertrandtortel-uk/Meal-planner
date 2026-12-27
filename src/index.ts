@@ -1,9 +1,11 @@
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { login, logout, requirePassphraseSet, requireSession } from "./auth";
-import { CookidooError, type CookidooEnv } from "./cookidoo/env";
+import { aiStatus } from "./ai";
 import { createClaudeKey, deleteClaudeKey, getClaudeKey, requireClaudeKey } from "./claude-key";
+import { CookidooError, type CookidooEnv } from "./cookidoo/env";
 import { deleteDislike, dislikeInput, listDislikes, saveDislikes } from "./dislikes";
+import { generateInput, type GenerateEnv, generatePlan, getTargets } from "./generate";
 import { handleMcp } from "./mcp";
 import {
   deletePlanned,
@@ -22,7 +24,7 @@ import { ensureSchema } from "./schema";
 import { seasonalPicks } from "./seasonal";
 import { date, parse, UserError } from "./validate";
 
-export type AppEnv = { Bindings: CookidooEnv & { ASSETS: Fetcher; APP_PASSPHRASE: string } };
+export type AppEnv = { Bindings: GenerateEnv & { ASSETS: Fetcher; APP_PASSPHRASE: string } };
 
 const app = new Hono<AppEnv>();
 
@@ -105,6 +107,13 @@ api.delete("/recipes/:id", async (c) => {
   await deleteRecipe(c.env.DB, c.req.param("id"));
   return c.json({ ok: true });
 });
+
+// The Plan button, which calls the Claude API.
+api.use("/generate", requireSession);
+api.get("/generate", async (c) => c.json({ ...(await aiStatus(c.env)), targets: await getTargets(c.env.DB) }));
+api.post("/generate", async (c) =>
+  c.json(await generatePlan(c.env, parse(generateInput, await c.req.json().catch(() => null)))),
+);
 
 /** The request body with the id from the address. */
 async function bodyWithId(c: Context<AppEnv>): Promise<unknown> {

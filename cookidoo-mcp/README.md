@@ -1,5 +1,7 @@
 # Cookidoo connector
 
+> The same tools are now part of the Meal planner connector (`src/cookidoo/`), which is the one to use. This separate Worker is kept until it is deleted.
+
 A small MCP server that lets Claude use your own Cookidoo (Thermomix) account. It is separate from the meal planner app: its own Cloudflare Worker, secrets and database.
 
 Claude can search recipes (also by ingredient) and read ingredients, servings, time, kcal and protein **without your Cookidoo sign-in**, because Cookidoo serves those to anyone. With your sign-in added it can also see your saved lists, and read or change My Week and the Cookidoo shopping list. It does not return cooking steps.

@@ -12,6 +12,12 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 
 The connector's `search_tesco_products` tool looks up products, prices and offers on Tesco UK through [Basketeer](https://github.com/tobyandrews1985/basketeer) (unofficial, MIT). It uses no Tesco sign-in, so it cannot touch a basket, a slot or a payment.
 
+## Cookidoo
+
+The connector can search Cookidoo (also by ingredient) and read ingredients, servings, time, kcal and protein, with no Cookidoo sign-in. It is unofficial: Cookidoo has no public API, [their terms](https://cookidoo.co.uk/consent/web/documents/en-GB/latest/tos?region=IE) do not allow fetching content this way, and it can stop working when they change something.
+
+To add your saved lists, My Week and the Cookidoo shopping list, add the Worker secrets `COOKIDOO_EMAIL` and `COOKIDOO_PASSWORD`. Those tools have not been tried on a real account, and Vorwerk could block the account for it.
+
 ## Run it locally
 
     npm install

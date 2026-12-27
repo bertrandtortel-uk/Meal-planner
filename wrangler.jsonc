@@ -6,6 +6,12 @@
   // Basketeer (the Tesco search) imports Node modules.
   "compatibility_flags": ["nodejs_compat"],
   "observability": { "enabled": true },
+  // Which Cookidoo site recipes come from.
+  "vars": {
+    "COOKIDOO_URL": "https://cookidoo.co.uk",
+    "COOKIDOO_LANGUAGE": "en-GB",
+    "COOKIDOO_COUNTRY": "gb"
+  },
   "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/mcp"] },
   "d1_databases": [
     { "binding": "DB", "database_name": "meal-planner", "database_id": "760436c9-8189-4a8e-ab9d-6b1293e38cea" }

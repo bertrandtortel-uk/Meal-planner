@@ -4,11 +4,13 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 
 ## Screens
 
-- **Week:** each day's meals, with a button for each empty one, and what to plan around.
+- **Recipes** (the first screen): quick filters and search; the **one day** list's dishes that are a good idea now; the vegetables in season with a couple of recipes for each, from the app's own simple ones (`src/house-recipes.ts`), yours and Cookidoo's; and everything saved.
+- **One day:** recipes to try some time. They come back up when in season or using what is in stock, and the planner is told about them.
+- **On every dish:** the equipment, the total time with preparation, and a rough healthiness mark (worked out in `public/dish.js` from vegetables, protein, calories and rich ingredients).
+- **Week:** each day's meals, this week or next, with the Plan button and its choices for the week and for each day.
 - **Stock:** what is in the fridge, freezer and cupboards, read from photos (with the Claude API key, under the same monthly limit) or typed in. Photos are not kept. Each item shows when it was last photographed or updated, and an optional use-by date that is flagged when close. The connector's `get_stock`, `save_stock` and `remove_stock` tools let Claude do the same from a chat.
 - **Kitchen:** tick what you cook with (oven, Thermomix, air fryer and so on). The Plan button, the connector and the seasonal picks follow it. Nothing ticked means a Thermomix is assumed.
 - **Didn't like:** after eating, mark the dish or a vegetable, fruit or spice in it. Claude avoids them when it plans.
-- **Recipes:** search, filters (Cookidoo, quick, high protein), ingredients and a link to the recipe.
 - **Settings:** the key that connects Claude.
 
 ## The Plan button
@@ -21,7 +23,7 @@ The daily calorie and protein targets are typed into the app, because it cannot 
 
 ## In season
 
-"In season this week" on the Week tab, and the connector's `get_seasonal_picks` tool, offer a few Cookidoo recipes built on vegetables and fruit that are in season in the UK. The list by month is in `src/seasonal.ts`. The picks change each Monday and use no paid API.
+"In season now" on the Recipes tab, and the connector's `get_seasonal_picks` tool, offer a few Cookidoo recipes built on vegetables and fruit that are in season in the UK. The list by month is in `src/seasonal.ts`. The picks change each Monday and use no paid API.
 
 ## Tesco search
 

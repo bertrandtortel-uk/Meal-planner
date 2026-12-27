@@ -1,8 +1,8 @@
 import { $, api, say, show } from "./common.js";
 import { showApiStatus } from "./generate.js";
 import { openKitchen } from "./kitchen.js";
-import { openRecipes, openWeek } from "./meals.js";
-import "./seasonal.js";
+import { openWeek } from "./meals.js";
+import { openRecipes } from "./recipes.js";
 import { openStock } from "./stock.js";
 
 async function refreshKey(newKey = "") {
@@ -34,7 +34,7 @@ async function open(tab) {
   }
 }
 
-const start = () => open(openWeek);
+const start = () => open(openRecipes);
 
 const tabs = { week: openWeek, recipes: openRecipes, stock: openStock, kitchen: openKitchen, settings: openSettings };
 for (const button of document.querySelectorAll("#tabs button")) {
@@ -43,7 +43,9 @@ for (const button of document.querySelectorAll("#tabs button")) {
 
 // The phone can keep the app open for days, and Claude may have changed the plan meanwhile.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && !$("week").hidden) openWeek().catch(() => {});
+  if (document.visibilityState !== "visible") return;
+  if (!$("week").hidden) openWeek().catch(() => {});
+  if (!$("recipes").hidden) openRecipes().catch(() => {});
 });
 
 $("login-form").addEventListener("submit", async (event) => {

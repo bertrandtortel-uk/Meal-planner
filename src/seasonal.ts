@@ -87,7 +87,7 @@ export const mondayOf = (date: string) => {
   return day.toISOString().slice(0, 10);
 };
 
-const weekNumber = (monday: string) => Math.floor(Date.parse(monday) / (7 * 86_400_000));
+export const weekNumber = (monday: string) => Math.floor(Date.parse(monday) / (7 * 86_400_000));
 
 /** Moves the start of the list on by some places, so that each week begins somewhere else. */
 const rotate = <T>(list: T[], by: number) => list.map((_, i) => list[(i + by) % list.length]!);
@@ -152,6 +152,19 @@ async function candidates(env: CookidooEnv, monday: string, food: string, catego
   return recipes;
 }
 
+/** What is in season for the week starting on the Monday: the month most of the week falls in. */
+export const seasonOfWeek = (week: string) => inSeason(new Date(Date.parse(week) + 3 * 86_400_000).toISOString().slice(0, 10));
+
+/** Foods not disliked, starting somewhere else each week. */
+function inTurn(foods: string[], disliked: Dislike[], week: string, wanted: number): string[] {
+  const welcome = foods.filter((food) => !disliked.some((d) => d.kind === "ingredient" && mentions(food, d.name)));
+  return rotate(welcome, (weekNumber(week) * wanted) % (welcome.length || 1));
+}
+
+/** The vegetables to show first this week. */
+export const featured = (week: string, disliked: Dislike[]) =>
+  inTurn(seasonOfWeek(week).vegetables, disliked, week, VEGETABLE_PICKS).slice(0, VEGETABLE_PICKS);
+
 /** The picks for the week of the date: a few seasonal vegetables and fruit, each with one recipe. */
 export async function seasonalPicks(
   env: CookidooEnv,
@@ -159,8 +172,7 @@ export async function seasonalPicks(
 ): Promise<{ week: string; vegetables: string[]; fruit: string[]; picks: Pick[] }> {
   const week = mondayOf(date);
   const disliked = await listDislikes(env.DB);
-  // The month most of the week falls in.
-  const season = inSeason(new Date(Date.parse(week) + 3 * 86_400_000).toISOString().slice(0, 10));
+  const season = seasonOfWeek(week);
   const picks: Pick[] = [];
   const shown = new Set<string>();
   let failure: unknown;
@@ -168,11 +180,10 @@ export async function seasonalPicks(
     [season.vegetables, VEGETABLE_PICKS, MEALS_ONLY],
     [season.fruit, FRUIT_PICKS, SWEET],
   ] as const) {
-    const welcome = foods.filter((food) => !disliked.some((d) => d.kind === "ingredient" && mentions(food, d.name)));
     let count = 0;
     let tried = 0;
     // A food with nothing suitable gives its place to the next, within limits.
-    for (const food of rotate(welcome, (weekNumber(week) * wanted) % (welcome.length || 1))) {
+    for (const food of inTurn(foods, disliked, week, wanted)) {
       if (count === wanted || tried === wanted + 2) break;
       tried++;
       try {

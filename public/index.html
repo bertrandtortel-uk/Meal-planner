@@ -231,14 +231,15 @@
 
   <main id="shop" hidden>
     <header><h1>Tesco shop</h1></header>
-    <p class="demo"><strong>Demo.</strong> Made-up dinners, products and prices. Nothing is sent to Tesco.</p>
+    <p class="demo"><strong>Demo.</strong> Products, photos and prices come from Tesco. The dinners, delivery slots and basket are made up, and your Tesco account is not touched.</p>
     <div id="shop-list">
-      <p class="hint">Shopping list for 4 planned dinners. Untick what you don't need.</p>
+      <p class="hint">A list for 4 made-up dinners, with the cheapest pick for each, offers included. Untick what you don't need.</p>
       <div id="shop-items"></div>
-      <p class="sum"><strong id="shop-total"></strong><span class="side" id="shop-count"></span></p>
+      <p class="sum"><strong id="shop-total"></strong><span class="side" id="shop-count"></span><span class="saving" id="shop-saving"></span></p>
       <button type="button" class="primary" id="shop-send">Fill my Tesco basket</button>
       <p class="hint">For real, Claude on your home computer would do this step.</p>
       <p class="message" id="shop-message" role="status"></p>
+      <button type="button" class="secondary" id="shop-retry" hidden>Try Tesco again</button>
     </div>
     <div id="shop-basket" hidden>
       <h2>Basket ready</h2>
@@ -256,7 +257,7 @@
       <p class="message" id="basket-message" role="status"></p>
       <button type="button" class="quiet centred" id="basket-back">Back to the list</button>
     </div>
-    <button type="button" class="quiet centred" id="shop-reset">Start the demo again</button>
+    <button type="button" class="quiet centred" id="shop-reset">Start again with fresh prices</button>
   </main>
 
   <main id="stock" hidden>
@@ -375,9 +376,9 @@
   <nav id="tabs" hidden>
     <button data-tab="recipes"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#recipes"></use></svg>Recipes</button>
     <button data-tab="week"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#week"></use></svg>Week</button>
-    <button data-tab="shop"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#shop"></use></svg>Shop</button>
     <button data-tab="stock"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#stock"></use></svg>Stock</button>
     <button data-tab="kitchen"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#kitchen"></use></svg>Kitchen</button>
+    <button data-tab="shop"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#shop"></use></svg>Shop</button>
     <button data-tab="settings"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>Settings</button>
   </nav>
 </body>

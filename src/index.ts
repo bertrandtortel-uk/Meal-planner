@@ -8,7 +8,7 @@ import { CookidooError, type CookidooEnv } from "./cookidoo/env";
 import { deleteDislike, dislikeInput, listDislikes, saveDislikes } from "./dislikes";
 import { ideas } from "./ideas";
 import { addSomeday, listSomeday, removeSomeday } from "./someday";
-import { generateInput, type GenerateEnv, generatePlan } from "./generate";
+import { generateInput, type GenerateEnv, generatePlan, swapMeal } from "./generate";
 import { getKitchen, kitchenInput, kitchenPicks, saveKitchen } from "./kitchen";
 import { handleMcp } from "./mcp";
 import { listPeople, peopleInput, savePeople } from "./people";
@@ -115,6 +115,7 @@ api.put("/meals/:id", async (c) => {
   await savePlanned(c.env.DB, parse(plannedInput, await bodyWithId(c)));
   return c.json({ ok: true });
 });
+api.post("/meals/:id/swap", async (c) => c.json(await swapMeal(c.env, c.req.param("id"))));
 api.delete("/meals/:id", async (c) => {
   await deletePlanned(c.env.DB, c.req.param("id"));
   return c.json({ ok: true });

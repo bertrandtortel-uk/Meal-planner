@@ -5,6 +5,7 @@ import {
 import { badges } from "./dish.js";
 import { keepRecipe, openRecipes } from "./recipes.js";
 import { openPlanButton } from "./generate.js";
+import { openSwap } from "./swap.js";
 import { isCookidoo, photo } from "./photos.js";
 import { amount, scaleLine } from "./scale.js";
 
@@ -70,7 +71,19 @@ function tile(recipe, label, main, detail, onclick, facts = recipe) {
 function mealTile(m) {
   const saved = savedRecipe(m.recipeId);
   const facts = { ...(saved ?? { ingredients: m.ingredients }), kcal: m.kcal, protein: m.protein };
-  return tile(saved, m.meal, m.title, [figures(m), m.note].filter(Boolean).join(" · "), () => openMeal(m), facts);
+  const card = tile(saved, m.meal, m.title, [figures(m), m.note].filter(Boolean).join(" · "), () => openMeal(m), facts);
+  // A long press on a phone, or a right click.
+  card.oncontextmenu = (event) => {
+    event.preventDefault();
+    openSwap(m, {
+      reload: async () => {
+        await load();
+        renderWeek();
+      },
+      change: () => openMeal(m, {}, true),
+    });
+  };
+  return card;
 }
 
 /** One day: its meals, then a button for each slot still empty. */
@@ -136,6 +149,7 @@ function renderWeek() {
     ),
   );
   $("meal-days").replaceChildren(...dates.map((date) => daySection(date, days.get(date) ?? [])));
+  $("swap-hint").hidden = !data.meals.length;
   const reload = async () => {
     await load();
     renderWeek();
@@ -370,33 +384,38 @@ function followDate() {
   if ($("meal-kind").selectedOptions[0]?.disabled !== false) $("meal-kind").value = "Dinner";
 }
 
-/** Shows a planned meal, or the form for a new one, filled in with what is already known. */
-function openMeal(planned, preset = {}) {
+/**
+ * Shows a planned meal, or the form for a new one, filled in with what is already known. With "changing", the
+ * planned meal keeps its day and time, and the dish is left blank for another one.
+ */
+function openMeal(planned, preset = {}, changing = false) {
   meal = planned;
   mealId = planned?.id ?? crypto.randomUUID();
   const today = localToday();
   const start = currentStart();
-  $("meal-title").textContent = planned?.title ?? "Add a meal";
+  const dish = changing ? null : planned;
+  $("meal-title").textContent = changing ? `Change ${planned.meal.toLowerCase()}` : (planned?.title ?? "Add a meal");
   $("meal-recipe").replaceChildren(
     el("option", { value: "" }, "None"),
     ...data.recipes.map((r) => el("option", { value: r.id }, r.name)),
   );
   $("meal-date").value = planned?.date ?? preset.date ?? (start <= today && today <= addDays(start, 6) ? today : start);
   $("meal-kind").value = planned?.meal ?? preset.meal ?? "Dinner";
-  $("meal-recipe").value = planned?.recipeId ?? preset.recipeId ?? "";
-  $("meal-name").value = planned?.title ?? savedRecipe(preset.recipeId)?.name ?? "";
-  $("meal-kcal").value = planned?.ownKcal ?? "";
-  $("meal-protein").value = planned?.ownProtein ?? "";
-  $("meal-ingredients").value = planned?.ingredients ?? "";
-  $("meal-note").value = planned?.note ?? "";
+  $("meal-recipe").value = dish?.recipeId ?? preset.recipeId ?? "";
+  $("meal-name").value = dish?.title ?? savedRecipe(preset.recipeId)?.name ?? "";
+  $("meal-kcal").value = dish?.ownKcal ?? "";
+  $("meal-protein").value = dish?.ownProtein ?? "";
+  $("meal-ingredients").value = dish?.ingredients ?? "";
+  $("meal-note").value = dish?.note ?? "";
   followDate();
   followRecipe();
   renderCooking();
-  // A new meal is all form; a planned one is mainly for reading.
-  $("meal-edit").open = !planned;
-  $("meal-edit").querySelector("summary").hidden = !planned;
+  if (changing) $("meal-cook").replaceChildren(el("p", { className: "hint" }, `In place of ${planned.title}. Pick a saved recipe or type a dish.`));
+  // A new or changing meal is all form; a planned one is mainly for reading.
+  $("meal-edit").open = !dish;
+  $("meal-edit").querySelector("summary").hidden = !dish;
   $("meal-delete").hidden = !planned;
-  $("meal-dislike").hidden = !planned;
+  $("meal-dislike").hidden = !dish;
   say("meal-message", "");
   show("meal");
 }

@@ -2,7 +2,7 @@
 import { api, el } from "./common.js";
 
 const SIZES = { small: "t_web_shared_recipe_221x240", large: "t_web_rdp_recipe_584x480_1_5x" };
-const known = new Map(); // recipe link -> picture address, or "" when there is none
+const known = new Map(); // recipe link or "name:…" -> picture address, or "" when there is none
 let waiting = []; // frames still without an address
 let asking = false;
 
@@ -39,9 +39,11 @@ async function ask() {
 export function photo(recipe, size = "small") {
   const frame = el("span", { className: `photo ${size}` });
   frame.innerHTML = '<svg class="glyph" aria-hidden="true"><use href="/icons.svg#recipes"></use></svg>';
-  if (!isCookidoo(recipe)) return frame;
-  const wanted = { frame, url: recipe.url, size };
-  if (known.has(recipe.url)) fill(wanted);
+  // A dish that is not from Cookidoo is looked up by its name, and gets the photo of a similar one.
+  const url = isCookidoo(recipe) ? recipe.url : recipe?.name && `name:${recipe.name}`;
+  if (!url) return frame;
+  const wanted = { frame, url, size };
+  if (known.has(url)) fill(wanted);
   else {
     waiting.push(wanted);
     // After the whole screen is drawn, so that one request covers it.

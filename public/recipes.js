@@ -34,11 +34,12 @@ const savedAs = (dish) => saved.find((r) => r.name.toLowerCase() === dish.name.t
 const keptFor = (dish) => someday.includes(savedAs(dish)?.id);
 const disliked = (dish) => dislikes.some((d) => d.kind === "recipe" && d.name.toLowerCase() === dish.name.toLowerCase());
 
-/** A frame with the photo, or with the equipment's symbol when there is none. */
+/** A frame with the photo. Until there is one, a dish that is not from Cookidoo shows its equipment's symbol. */
 export function picture(dish) {
   const frame = photo(dish);
   const tool = equipmentOf(dish)[0];
-  if (!isCookidoo(dish) && tool) frame.replaceChildren(toolIcon(tool));
+  // Only the plain symbol is swapped: a photo already there stays.
+  if (!isCookidoo(dish) && tool) frame.querySelector(":scope > .glyph").replaceWith(toolIcon(tool));
   return frame;
 }
 

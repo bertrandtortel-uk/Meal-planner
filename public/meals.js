@@ -190,7 +190,7 @@ function renderCooking() {
   $("meal-cook").replaceChildren(
     ...(meal
       ? [
-          isCookidoo(saved) && photo(saved, "large"),
+          saved && photo(saved, "large"),
           el("p", { className: "when" }, `${meal.meal}, ${formatDate(meal.date)}`),
           recipeFacts(meal, saved && { minutes: saved.minutes }),
           meal.note && el("p", {}, meal.note),
@@ -309,7 +309,7 @@ function openRecipe(saved) {
   recipe = saved;
   $("recipe-title").textContent = saved.name;
   $("recipe-view").replaceChildren(
-    ...[isCookidoo(saved) && photo(saved, "large"), badges(saved), recipeFacts(saved, saved), ...cooking(saved, saved.ingredients)].filter(Boolean),
+    ...[photo(saved, "large"), badges(saved), recipeFacts(saved, saved), ...cooking(saved, saved.ingredients)].filter(Boolean),
   );
   // A dish that is not saved yet can be planned or kept, but not changed.
   $("recipe-change").hidden = !saved.id;

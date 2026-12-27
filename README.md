@@ -17,7 +17,7 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 
 ## The Plan button
 
-**Plan the empty meals** on the Week tab fills the week's gaps. It asks Claude what to search for, searches Cookidoo itself (so links are never made up), then asks Claude to plan from what it found. Dishes for your other equipment are Claude's own, saved as recipes with a short method. Without a Thermomix, Cookidoo is not searched.
+**Plan the empty meals** on the Week tab fills the week's gaps. It asks Claude what to search for, searches Cookidoo itself (so links are never made up), then asks Claude to plan from what it found. Dishes for your other equipment are Claude's own, saved as recipes with step-by-step methods. Without a Thermomix, Cookidoo is not searched.
 
 It uses the Claude API, which is paid by use, separately from a Claude subscription. It is off until the Worker has an `ANTHROPIC_API_KEY` secret (steps are in the app under Settings). A week costs roughly 20 US cents with `claude-opus-5-6`; `claude-sonnet-5-6` is about half. The app stops before a month would pass `AI_MONTHLY_LIMIT_USD` (3). Both are set in `wrangler.jsonc`.
 

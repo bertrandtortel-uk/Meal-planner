@@ -37,7 +37,7 @@ export async function openPlanButton(start, end, reload) {
     ready = status.ready;
     $("plan-go").textContent = ready ? "Plan the empty meals" : "Copy what to ask Claude";
     $("plan-hint").textContent = ready
-      ? `Fills the empty meals of this week. About 20 cents a time; ${money(status.spent)} of ${money(status.limit)} used this month.`
+      ? `Fills the empty meals of this week. About 20 to 30 cents a time; ${money(status.spent)} of ${money(status.limit)} used this month.`
       : "Choose what you want, then paste it into a chat with Claude. To plan from here instead, set up the API key in Settings.";
     if (!filled) {
       $("plan-kcal").value = status.targets.kcal ?? "";

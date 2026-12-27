@@ -5,6 +5,7 @@ import { CookidooError } from "./cookidoo/env";
 import { registerCookidooTools } from "./cookidoo/tools";
 import { deleteDislike, dislikeInput, listDislikes, mentions, saveDislikes } from "./dislikes";
 import type { AppEnv } from "./index";
+import { METHOD_STYLE } from "./generate";
 import { getKitchen, kitchenPicks, kitchenRules } from "./kitchen";
 import {
   getPreferences,
@@ -28,7 +29,7 @@ const INSTRUCTIONS = [
   "Meal Planner: the user's weekly meal plan, saved recipes and food preferences.",
   "Before planning meals: call get_meal_plan, and read the user's goal and daily calorie and protein targets with the get_goal tool of their Fit Feeder connector (get_food_log there shows what they have been eating). If Fit Feeder is not connected, ask for the targets.",
   "get_meal_plan gives kitchen: the equipment they have and how to choose recipes for it. Follow that over any general preference for Cookidoo: they do not want every dish made in the Thermomix. If no equipment is listed, say they can tick it on the Kitchen tab.",
-  "For Thermomix dishes use Cookidoo recipes: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). For other equipment, use a recipe page you have found, or write your own with a short method that names the equipment and settings. Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.",
+  `For Thermomix dishes use Cookidoo recipes: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). For other equipment, use a recipe page you have found, or write your own with ${METHOD_STYLE}. Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.`,
   "get_meal_plan lists what they did not like after eating it, under disliked: never plan a disliked recipe or a near copy of it, leave disliked foods out, and use the notes to judge what to suggest instead. When they say they did not like something, save it with save_dislikes.",
   "get_stock lists what is in their fridge, freezer and cupboards, with when each was last seen and any expiry date: use what expires soon first, and treat old entries with caution. When they tell you what they have, or send you photos of it, save it with save_stock; when something is used up, remove_stock.",
   "Favour vegetables and fruit in season in the UK: get_seasonal_picks lists them.",
@@ -141,7 +142,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
               kcal: recipeFields.kcal.describe("Per serving"),
               protein: recipeFields.protein.describe("Grams per serving"),
               ingredients: recipeFields.ingredients.describe("One a line, with amounts"),
-              method: recipeFields.method.describe("Short steps, only for a recipe with no link"),
+              method: recipeFields.method.describe(`Only for a recipe with no link: ${METHOD_STYLE}`),
               one_day: z.boolean().optional().describe("Put it on their list of things to try one day"),
             }),
           )

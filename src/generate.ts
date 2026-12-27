@@ -26,6 +26,10 @@ import { date, UserError } from "./validate";
 
 export type GenerateEnv = AiEnv & CookidooEnv;
 
+/** How a method of Claude's own is written, here and through the connector. */
+export const METHOD_STYLE =
+  "detailed numbered steps, one a line, that a beginner can follow: how to prepare and cut each ingredient, the equipment, heat or temperature, the time for each step and how to tell it is done";
+
 const isCookidoo = (url: string) => /^https?:\/\/([\w-]+\.)*cookidoo\./i.test(url);
 
 const SEARCHES = 8;
@@ -94,7 +98,7 @@ const weekPlan = z.object({
       ingredients: z.string().describe("Only for own: one a line with amounts for one. Otherwise empty"),
       method: z
         .string()
-        .describe("Only for own dishes that are cooked: a few short steps naming the equipment and settings. Otherwise empty"),
+        .describe(`Only for own dishes that are cooked: ${METHOD_STYLE}. Otherwise empty`),
       note: z.string().describe("Short, or empty"),
       minutes: z.number().optional().describe("Only for own: total time, preparation included"),
     }),
@@ -222,7 +226,8 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
       kitchen.equipment.length ? ", or a dish for their other equipment, with its method" : ""
     }.`,
     schema: weekPlan,
-    maxTokens: 16_000,
+    // Room for a week of dishes with their steps written out.
+    maxTokens: 24_000,
     effort: "medium",
   });
 

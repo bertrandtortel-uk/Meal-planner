@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { Context } from "hono";
 import { z } from "zod";
+import { registerCookidooTools } from "./cookidoo/tools";
 import type { AppEnv } from "./index";
 import {
   getPreferences,
@@ -21,7 +22,7 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 const INSTRUCTIONS = [
   "Meal Planner: the user's weekly meal plan, saved recipes and food preferences.",
   "Before planning meals: call get_meal_plan, and read the user's goal and daily calorie and protein targets with the get_goal tool of their Fit Feeder connector (get_food_log there shows what they have been eating). If Fit Feeder is not connected, ask for the targets.",
-  "Use Cookidoo (Thermomix) recipes whenever possible: find them by searching the web, and never make up a link.",
+  "Use Cookidoo (Thermomix) recipes whenever possible: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.",
   "Keep meal plans and recipes here, not in Fit Feeder. When the user says they ate something, log it with Fit Feeder's add_food.",
 ].join(" ");
 
@@ -184,6 +185,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
   );
 
   registerTescoTools(server);
+  registerCookidooTools(server, env);
 
   return server;
 }

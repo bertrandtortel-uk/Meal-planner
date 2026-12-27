@@ -43,6 +43,17 @@ const MIGRATIONS: string[][] = [
     )`,
     `INSERT INTO meal_preferences (id, preferences) VALUES (1, 'Use Cookidoo recipes whenever possible.')`,
   ],
+  // Cookidoo sign-in tokens, so that it does not sign in again on every request.
+  [
+    `CREATE TABLE cookidoo_session (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      account TEXT NOT NULL,
+      access_token TEXT NOT NULL,
+      refresh_token TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      blocked_until INTEGER NOT NULL
+    )`,
+  ],
 ];
 
 let ready: Promise<void> | undefined;

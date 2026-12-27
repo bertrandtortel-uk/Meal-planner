@@ -1,5 +1,6 @@
 import { type Context, Hono } from "hono";
 import { login, logout, requirePassphraseSet, requireSession } from "./auth";
+import type { CookidooEnv } from "./cookidoo/env";
 import { createClaudeKey, deleteClaudeKey, getClaudeKey, requireClaudeKey } from "./claude-key";
 import { handleMcp } from "./mcp";
 import {
@@ -18,7 +19,7 @@ import {
 import { ensureSchema } from "./schema";
 import { date, parse, UserError } from "./validate";
 
-export type AppEnv = { Bindings: { DB: D1Database; ASSETS: Fetcher; APP_PASSPHRASE: string } };
+export type AppEnv = { Bindings: CookidooEnv & { ASSETS: Fetcher; APP_PASSPHRASE: string } };
 
 const app = new Hono<AppEnv>();
 

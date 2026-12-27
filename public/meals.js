@@ -285,6 +285,17 @@ function renderRecipes(message = "") {
   say("recipes-message", message || (found.length ? "" : none));
 }
 
+/** The saved recipes as they are now, for screens in other files. */
+export const savedRecipes = () => data.recipes;
+
+/** Opens the form for a new meal with a saved recipe already chosen. */
+export async function planRecipe(savedId) {
+  await load();
+  openMeal(null, { recipeId: savedId });
+}
+
+export { currentStart as shownWeek };
+
 export async function openRecipes(message = "") {
   await load();
   renderRecipes(typeof message === "string" ? message : "");

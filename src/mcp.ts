@@ -1,6 +1,7 @@
 import { createMcpHandler, McpServer } from "@modelcontextprotocol/server";
 import type { Context } from "hono";
 import { z } from "zod";
+import { CookidooError } from "./cookidoo/env";
 import { registerCookidooTools } from "./cookidoo/tools";
 import type { AppEnv } from "./index";
 import {
@@ -14,6 +15,7 @@ import {
   plannedInput,
   recipeInput,
 } from "./meals";
+import { seasonalPicks } from "./seasonal";
 import { registerTescoTools } from "./tesco";
 import { date, parse, UserError } from "./validate";
 
@@ -23,6 +25,7 @@ const INSTRUCTIONS = [
   "Meal Planner: the user's weekly meal plan, saved recipes and food preferences.",
   "Before planning meals: call get_meal_plan, and read the user's goal and daily calorie and protein targets with the get_goal tool of their Fit Feeder connector (get_food_log there shows what they have been eating). If Fit Feeder is not connected, ask for the targets.",
   "Use Cookidoo (Thermomix) recipes whenever possible: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.",
+  "Favour vegetables and fruit in season in the UK: get_seasonal_picks lists them.",
   "Keep meal plans and recipes here, not in Fit Feeder. When the user says they ate something, log it with Fit Feeder's add_food.",
 ].join(" ");
 
@@ -39,7 +42,7 @@ async function attempt(action: () => Promise<string>) {
   try {
     return text(await action());
   } catch (error) {
-    if (error instanceof UserError) return { ...text(error.message), isError: true };
+    if (error instanceof UserError || error instanceof CookidooError) return { ...text(error.message), isError: true };
     throw error;
   }
 }
@@ -181,6 +184,22 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
         const saved = `Planned ${planned.length - kept.length} meals.`;
         if (!kept.length) return saved;
         return `${saved} Kept the user's own: ${kept.map((m) => `${m.date} ${m.meal}`).join(", ")}.`;
+      }),
+  );
+
+  server.registerTool(
+    "get_seasonal_picks",
+    {
+      title: "Get seasonal picks",
+      description:
+        "Returns the vegetables and fruit in season in the UK for a week, and the Cookidoo recipes the app recommends for that week. The same picks show on the Week tab.",
+      inputSchema: z.object({ date: date.describe("Any date in the week, YYYY-MM-DD") }),
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+    ({ date }) =>
+      attempt(async () => {
+        const { picks, ...season } = await seasonalPicks(env, date);
+        return JSON.stringify({ ...season, picks: picks.map(({ ingredients: _, ...pick }) => pick) });
       }),
   );
 

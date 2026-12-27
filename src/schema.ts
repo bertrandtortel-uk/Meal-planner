@@ -54,6 +54,15 @@ const MIGRATIONS: string[][] = [
       blocked_until INTEGER NOT NULL
     )`,
   ],
+  // What Cookidoo offered for each seasonal food, so that a week's picks stay the same.
+  [
+    `CREATE TABLE seasonal_recipes (
+      week TEXT NOT NULL,
+      food TEXT NOT NULL,
+      recipes TEXT NOT NULL,
+      PRIMARY KEY (week, food)
+    )`,
+  ],
 ];
 
 let ready: Promise<void> | undefined;

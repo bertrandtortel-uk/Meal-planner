@@ -65,6 +65,11 @@ async function cookidoo(req, res) {
   const open = url.pathname === "/search/en" || url.pathname.startsWith("/recipes/");
   assert.equal(req.headers.authorization, open ? undefined : "Bearer token-1");
   if (url.pathname === "/search/en") {
+    const food = url.searchParams.get("query");
+    if (food) {
+      const hit = { rating: 4.5, numberOfRatings: 10 };
+      return send(200, { data: [{ ...hit, id: "r2", title: `${food} jam` }, { ...hit, id: "r1", title: `${food} soup` }] });
+    }
     assert.equal(url.searchParams.get("ingredients"), "leek,potato");
     return send(200, {
       data: [
@@ -192,6 +197,17 @@ test("search and recipes work without signing in", async () => {
   assert.deepEqual([recipe.servings, recipe.minutes, recipe.kcal, recipe.protein], [4, 35, 210, 6]);
   assert.ok((await tool("get_cookidoo_recipes", { ids: ["r999"] })).error);
   assert.ok(!seen.includes("POST /login-srv/login"));
+});
+
+test("seasonal picks are read once a week, with no jam and no dish twice", async () => {
+  const read = async () => JSON.parse((await tool("get_seasonal_picks", { date: "2026-12-30" })).text);
+  const first = await read();
+  assert.equal(first.week, "2026-12-28");
+  assert.ok(first.vegetables.includes("leek") && !first.vegetables.includes("courgette"));
+  assert.deepEqual(first.picks.map((p) => [p.name, p.kcal]), [["Leek soup", 210]]);
+  const asked = seen.length;
+  assert.deepEqual(await read(), first);
+  assert.equal(seen.length, asked);
 });
 
 test("a rejected password is not retried", async () => {

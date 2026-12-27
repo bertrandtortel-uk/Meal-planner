@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { login, logout, requirePassphraseSet, requireSession } from "./auth";
 import type { CookidooEnv } from "./cookidoo/env";
+import { CookidooError } from "./cookidoo/env";
 import { createClaudeKey, deleteClaudeKey, getClaudeKey, requireClaudeKey } from "./claude-key";
 import { handleMcp } from "./mcp";
 import {
@@ -17,6 +18,7 @@ import {
   saveRecipe,
 } from "./meals";
 import { ensureSchema } from "./schema";
+import { seasonalPicks } from "./seasonal";
 import { date, parse, UserError } from "./validate";
 
 export type AppEnv = { Bindings: CookidooEnv & { ASSETS: Fetcher; APP_PASSPHRASE: string } };
@@ -24,6 +26,7 @@ export type AppEnv = { Bindings: CookidooEnv & { ASSETS: Fetcher; APP_PASSPHRASE
 const app = new Hono<AppEnv>();
 
 app.onError((error, c) => {
+  if (error instanceof CookidooError) return c.json({ error: error.message }, 502);
   if (error instanceof UserError) return c.json({ error: error.message }, 400);
   console.error(error);
   return c.json({ error: "Something went wrong. Please try again." }, 500);
@@ -79,6 +82,8 @@ api.put("/meal-preferences", async (c) => {
   await savePreferences(c.env.DB, parse(preferencesInput, await c.req.json().catch(() => null)));
   return c.json({ ok: true });
 });
+api.use("/seasonal", requireSession);
+api.get("/seasonal", async (c) => c.json(await seasonalPicks(c.env, parse(date, c.req.query("date")))));
 api.use("/recipes/*", requireSession);
 api.put("/recipes/:id", async (c) => {
   await saveRecipe(c.env.DB, parse(recipeInput, await bodyWithId(c)), "app");

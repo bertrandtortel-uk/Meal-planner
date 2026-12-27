@@ -11,6 +11,7 @@
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/style.css">
   <link rel="stylesheet" href="/stock.css">
+  <link rel="stylesheet" href="/shop.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -228,6 +229,36 @@
     </form>
   </main>
 
+  <main id="shop" hidden>
+    <header><h1>Tesco shop</h1></header>
+    <p class="demo"><strong>Demo.</strong> Made-up dinners, products and prices. Nothing is sent to Tesco.</p>
+    <div id="shop-list">
+      <p class="hint">Shopping list for 4 planned dinners. Untick what you don't need.</p>
+      <div id="shop-items"></div>
+      <p class="sum"><strong id="shop-total"></strong><span class="side" id="shop-count"></span></p>
+      <button type="button" class="primary" id="shop-send">Fill my Tesco basket</button>
+      <p class="hint">For real, Claude on your home computer would do this step.</p>
+      <p class="message" id="shop-message" role="status"></p>
+    </div>
+    <div id="shop-basket" hidden>
+      <h2>Basket ready</h2>
+      <p id="basket-summary"></p>
+      <h2>Delivery slot</h2>
+      <div class="chips" id="basket-slots" aria-label="Delivery slot"></div>
+      <h2>In your basket</h2>
+      <ul class="lines" id="basket-items"></ul>
+      <ul class="lines">
+        <li><span>Groceries</span><span id="basket-groceries"></span></li>
+        <li><span>Delivery</span><span id="basket-fee"></span></li>
+        <li class="grand"><span>Estimated total</span><span id="basket-total"></span></li>
+      </ul>
+      <button type="button" class="primary" id="basket-checkout">Check out on Tesco</button>
+      <p class="message" id="basket-message" role="status"></p>
+      <button type="button" class="quiet centred" id="basket-back">Back to the list</button>
+    </div>
+    <button type="button" class="quiet centred" id="shop-reset">Start the demo again</button>
+  </main>
+
   <main id="stock" hidden>
     <header><h1>In stock</h1></header>
     <div id="stock-capture">
@@ -344,6 +375,7 @@
   <nav id="tabs" hidden>
     <button data-tab="recipes"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#recipes"></use></svg>Recipes</button>
     <button data-tab="week"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#week"></use></svg>Week</button>
+    <button data-tab="shop"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#shop"></use></svg>Shop</button>
     <button data-tab="stock"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#stock"></use></svg>Stock</button>
     <button data-tab="kitchen"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#kitchen"></use></svg>Kitchen</button>
     <button data-tab="settings"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>Settings</button>

@@ -3,6 +3,7 @@ import { showApiStatus } from "./generate.js";
 import { openKitchen } from "./kitchen.js";
 import { openWeek } from "./meals.js";
 import { openRecipes } from "./recipes.js";
+import { openShop } from "./shop.js";
 import { openStock } from "./stock.js";
 
 async function refreshKey(newKey = "") {
@@ -36,7 +37,7 @@ async function open(tab) {
 
 const start = () => open(openRecipes);
 
-const tabs = { week: openWeek, recipes: openRecipes, stock: openStock, kitchen: openKitchen, settings: openSettings };
+const tabs = { week: openWeek, recipes: openRecipes, shop: openShop, stock: openStock, kitchen: openKitchen, settings: openSettings };
 for (const button of document.querySelectorAll("#tabs button")) {
   button.addEventListener("click", () => open(tabs[button.dataset.tab]));
 }

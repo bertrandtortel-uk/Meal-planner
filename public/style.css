@@ -217,8 +217,9 @@ h2.day-title .side { font-weight: 400; }
 .check input { flex: none; width: 1.25rem; height: 1.25rem; padding: 0; -webkit-appearance: auto; appearance: auto; accent-color: var(--accent); }
 fieldset { margin: 1rem 0 0; padding: 0; border: 0; }
 fieldset .chips { margin-top: .25rem; }
-#seasonal { margin-top: 1rem; }
-#seasonal summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
+/* A row to swipe through, so that the days stay close. */
+#seasonal-list { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .5rem; }
+#seasonal-list .pick { flex: 0 0 min(17rem, 80%); scroll-snap-align: start; align-content: space-between; }
 .pick { flex-wrap: wrap; row-gap: 0; }
 .pick .actions { width: 100%; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem; margin-top: .25rem; padding: 0 .25rem; }
 .pick .actions a, .pick .actions button { display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0; background: none; color: var(--accent); font-weight: 600; }

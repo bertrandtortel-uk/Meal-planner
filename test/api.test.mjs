@@ -142,6 +142,20 @@ test("meals are planned by Claude and the user, and recipes are saved", async ()
 });
 
 
+test("baking and dessert are planned at weekends only", async () => {
+  const { key } = await (await call("POST", "/claude-key")).json();
+  const use = (name, args = {}) => mcpResult(key, "tools/call", { name, arguments: args });
+  // 9 October 2026 is a Friday.
+  const bake = { date: "2026-10-09", meal: "Baking", title: "Banana bread" };
+  assert.equal((await call("PUT", `/meals/${uuid()}`, bake)).status, 400);
+  assert.equal((await use("set_meal_plan", { meals: [bake] })).isError, true);
+  assert.equal((await call("PUT", `/meals/${uuid()}`, { ...bake, date: "2026-10-10" })).status, 200);
+  await use("set_meal_plan", { meals: [{ date: "2026-10-11", meal: "Dessert", title: "Apple crumble" }] });
+  const { meals } = await get("/meals?from=2026-10-09&to=2026-10-11");
+  assert.deepEqual(meals.map((m) => [m.date, m.meal]), [["2026-10-10", "Baking"], ["2026-10-11", "Dessert"]]);
+  for (const meal of meals) await call("DELETE", `/meals/${meal.id}`);
+});
+
 test("dislikes are saved by the user and Claude, and plans respect them", async () => {
   assert.equal((await call("POST", "/dislikes", {}, {})).status, 401);
   const { key } = await (await call("POST", "/claude-key")).json();

@@ -10,7 +10,9 @@ import { isCookidoo, photo } from "./photos.js";
 import { amount, scaleLine } from "./scale.js";
 
 const MAIN_MEALS = ["Lunch", "Dinner"];
-const MEAL_ORDER = [...MAIN_MEALS, "Snack"];
+// Offered at weekends only.
+const WEEKEND_MEALS = ["Baking", "Dessert"];
+const MEAL_ORDER = [...MAIN_MEALS, "Snack", ...WEEKEND_MEALS];
 
 let data = { meals: [], recipes: [], preferences: {}, dislikes: [], someday: [], people: [] };
 let weekStart = null; // the Monday shown, or null for this week
@@ -32,6 +34,7 @@ const figures = ({ kcal, protein }) =>
 const dislikedDish = (title) => data.dislikes.some((d) => d.kind === "recipe" && d.name.toLowerCase() === title.toLowerCase());
 const savedRecipe = (id) => data.recipes.find((r) => r.id === id);
 const currentStart = () => weekStart ?? mondayOf(localToday());
+const isWeekend = (date) => [0, 6].includes(toDate(date).getUTCDay());
 const day = (date, options) => new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", { ...options, timeZone: "UTC" });
 
 /** A day's planned calories and protein. Meals without figures make it a part total. */
@@ -83,10 +86,14 @@ function mealTile(m) {
   return card;
 }
 
-/** One day: its meals, then a button for each main meal still empty. */
+/** One day: its meals, then a button for each slot still empty. */
 function daySection(date, meals) {
   const taken = new Set(meals.map((m) => m.meal));
-  const empty = MEAL_ORDER.filter((kind) => !taken.has(kind) && (MAIN_MEALS.includes(kind) || meals.length));
+  const empty = MEAL_ORDER.filter((kind) => {
+    if (taken.has(kind)) return false;
+    if (WEEKEND_MEALS.includes(kind)) return isWeekend(date);
+    return MAIN_MEALS.includes(kind) || meals.length;
+  });
   const name = date === localToday() ? "Today" : day(date, { weekday: "long" });
   return el(
     "section",
@@ -278,10 +285,10 @@ const recipeFacts = ({ kcal, protein }, saved) =>
  * Ingredient amounts for the number of servings being cooked, starting with everyone eating.
  * "made" is how many servings the amounts as written are for, or null when that is not known.
  */
-function ingredientList(ingredients, made) {
+function ingredientList(ingredients, made, start = portions()) {
   const title = el("h2");
   const list = el("ul", { className: "ingredients" });
-  let cooking = made ? portions() : null;
+  let cooking = made ? start : null;
   const fewer = el("button", { type: "button", "aria-label": "Fewer servings", onclick: () => step(-0.5) }, "−");
   const more = el("button", { type: "button", "aria-label": "More servings", onclick: () => step(0.5) }, "+");
   const count = el("span", { role: "status" });
@@ -305,7 +312,7 @@ function ingredientList(ingredients, made) {
 }
 
 /** A recipe's link, ingredients and method. "made" is the servings its ingredients are for. */
-function cooking(saved, ingredientsText, made = saved?.servings ?? null) {
+function cooking(saved, ingredientsText, made = saved?.servings ?? null, start) {
   const ingredients = (ingredientsText ?? "").split("\n").filter((line) => line.trim());
   return [
     saved?.url &&
@@ -314,7 +321,7 @@ function cooking(saved, ingredientsText, made = saved?.servings ?? null) {
         { className: "primary", href: saved.url, target: "_blank", rel: "noopener noreferrer" },
         isCookidoo(saved) ? "Open in Cookidoo" : "Open the recipe",
       ),
-    ...(ingredients.length ? ingredientList(ingredients, made) : []),
+    ...(ingredients.length ? ingredientList(ingredients, made, start) : []),
     saved?.method && el("h2", {}, "Method"),
     saved?.method && el("p", { className: "advice" }, saved.method),
   ].filter(Boolean);
@@ -352,6 +359,8 @@ function renderCooking() {
             saved,
             saved?.ingredients || meal.ingredients,
             saved?.ingredients ? saved.servings : meal.source === "claude" ? 1 : null,
+            // A bake is made whole, however many are eating.
+            meal.meal === "Baking" ? (saved?.servings ?? undefined) : undefined,
           ),
         ].filter(Boolean)
       : []),
@@ -364,6 +373,15 @@ function followRecipe() {
   $("meal-own").hidden = Boolean(chosen);
   $("meal-kcal").placeholder = chosen?.kcal ?? "";
   $("meal-protein").placeholder = chosen?.protein ?? "";
+}
+
+/** Baking and dessert can only be chosen for a Saturday or Sunday. */
+function followDate() {
+  const weekend = isWeekend($("meal-date").value || localToday());
+  for (const option of $("meal-kind").options) {
+    if (WEEKEND_MEALS.includes(option.value)) option.disabled = option.hidden = !weekend;
+  }
+  if ($("meal-kind").selectedOptions[0]?.disabled !== false) $("meal-kind").value = "Dinner";
 }
 
 /**
@@ -389,6 +407,7 @@ function openMeal(planned, preset = {}, changing = false) {
   $("meal-protein").value = dish?.ownProtein ?? "";
   $("meal-ingredients").value = dish?.ingredients ?? "";
   $("meal-note").value = dish?.note ?? "";
+  followDate();
   followRecipe();
   renderCooking();
   if (changing) $("meal-cook").replaceChildren(el("p", { className: "hint" }, `In place of ${planned.title}. Pick a saved recipe or type a dish.`));
@@ -441,6 +460,7 @@ $("meal-form").addEventListener("submit", (event) => {
   }, "Saved.");
 });
 
+$("meal-date").addEventListener("change", followDate);
 $("meal-recipe").addEventListener("change", () => {
   const chosen = data.recipes.find((r) => r.id === $("meal-recipe").value);
   if (chosen) $("meal-name").value = chosen.name;

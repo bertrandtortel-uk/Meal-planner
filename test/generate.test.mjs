@@ -233,3 +233,19 @@ test("the button is off without a key", async () => {
   assert.match((await (await call("POST", "/generate", request)).json()).error, /API key/);
   assert.equal(asked.length, before);
 });
+
+test("baking is only asked for at the weekend, and keeps its number of portions", async () => {
+  const bake = { from: "own", recipe: "", meal: "Baking", title: "Banana bread", method: "1. Bake.", ingredients: "3 bananas", servings: 8 };
+  // A fresh database, with the key back on.
+  process.kill(-worker.pid);
+  await rm(dir, { recursive: true, force: true });
+  await new Promise((resolve) => setTimeout(resolve, 1000));
+  await start({ APP_PASSPHRASE: PASSPHRASE, ANTHROPIC_API_KEY: "sk-test", ANTHROPIC_BASE_URL: FAKE, COOKIDOO_URL: FAKE });
+  // 9 October 2026 is a Friday.
+  answers = [{ searches: [] }, { meals: [meal("2026-10-10", bake)] }];
+  const done = await (await call("POST", "/generate", { from: "2026-10-09", to: "2026-10-10", meals: ["Baking"] })).json();
+  assert.equal(done.wanted, 1, done.error);
+  assert.equal(done.planned, 1);
+  const week = await (await call("GET", "/meals?from=2026-10-09&to=2026-10-10")).json();
+  assert.equal(week.recipes.find((r) => r.name === "Banana bread").servings, 8);
+});

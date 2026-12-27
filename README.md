@@ -8,7 +8,7 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 - **One day:** recipes to try some time. They come back up when in season or using what is in stock, and the planner is told about them.
 - **Photos:** a Cookidoo recipe shows its own. Any other dish shows that of a similar Cookidoo recipe: picked by eye for the app's own recipes (`src/house-photos.ts`), and found by the dish's name for the rest.
 - **On every dish:** a photo, the equipment, the total time with preparation, and a rough healthiness mark (worked out in `public/dish.js` from vegetables, protein, calories and rich ingredients).
-- **Week:** each day's meals, this week or next, with the Plan button and its choices for the week and for each day.
+- **Week:** each day's meals, this week or next, who you are cooking for, with the Plan button and its choices for the week and for each day.
 - **Shop:** a demo of the Tesco order. The dinners, delivery slot, basket and checkout are made up. Products, photos and prices come from the public Tesco search, with no sign-in, and each line picks the cheapest for what is needed, offers included: see [src/shop.ts](src/shop.ts).
 - **Stock:** what is in the fridge, freezer and cupboards, read from photos (with the Claude API key, under the same monthly limit) or typed in. Photos are not kept. Each item shows when it was last photographed or updated, and an optional use-by date that is flagged when close. The connector's `get_stock`, `save_stock` and `remove_stock` tools let Claude do the same from a chat.
 - **Kitchen:** tick what you cook with (oven, Thermomix, air fryer and so on). The Plan button, the connector and the seasonal picks follow it. Nothing ticked means a Thermomix is assumed.
@@ -21,7 +21,9 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 
 It uses the Claude API, which is paid by use, separately from a Claude subscription. It is off until the Worker has an `ANTHROPIC_API_KEY` secret (steps are in the app under Settings). A week costs roughly 20 US cents with `claude-opus-5-6`; `claude-sonnet-5-6` is about half. The app stops before a month would pass `AI_MONTHLY_LIMIT_USD` (3). Both are set in `wrangler.jsonc`.
 
-The daily calorie and protein targets are typed into the app, because it cannot read Fit Feeder.
+## Cooking for
+
+On the Week tab, say how many you cook for and give each person a daily calorie and protein budget (typed in, because the app cannot read Fit Feeder). Everyone eats the same dishes. The first person with a budget eats one serving, and the others eat more or less in proportion, to the nearest quarter. A dish's ingredient amounts are shown for everyone's servings together, and can be stepped up or down on the day. The connector's `get_meal_plan` gives the same, and `save_people` changes it.
 
 ## In season
 

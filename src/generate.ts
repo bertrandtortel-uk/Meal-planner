@@ -8,6 +8,7 @@ import type { CookidooEnv } from "./cookidoo/env";
 import { recipe as readRecipe, type RecipeDetails } from "./cookidoo/shapes";
 import { type Dislike, listDislikes } from "./dislikes";
 import { describeKitchen, getKitchen, hasThermomix, type Kitchen, kitchenRules } from "./kitchen";
+import { describePeople, listPeople } from "./people";
 import {
   getPreferences,
   listPlan,
@@ -37,11 +38,6 @@ const PER_SEARCH = 3;
 /** Each one is a request to Cookidoo, and a free Worker may make 50 in all. */
 const CANDIDATES = 18;
 
-const targets = z.object({
-  kcal: nutrients.kcal.nullable().default(null),
-  protein: nutrients.protein.nullable().default(null),
-});
-
 export const WISHES = ["Quick", "Healthy", "High protein", "Use up stock", "From one day list"] as const;
 const DAY_KINDS = {
   quick: "quick, 30 minutes or less in all",
@@ -54,18 +50,12 @@ export const generateInput = z
     from: date,
     to: date,
     meals: z.array(z.enum(MEALS)).min(1, "Choose at least one meal."),
-    ...targets.shape,
     /** What they want of this week, and of single days. */
     wishes: z.array(z.enum(WISHES)).default([]),
     note: z.string().trim().max(500, "Keep the note under 500 characters.").default(""),
     days: z.record(date, z.enum(["quick", "cook", "out"])).default({}),
   })
   .refine((v) => v.from <= v.to && addDays(v.from, 6) >= v.to, "Plan at most a week at a time.");
-
-export async function getTargets(db: D1Database): Promise<z.output<typeof targets>> {
-  const row = await db.prepare("SELECT kcal, protein FROM plan_targets WHERE id = 1").first<z.output<typeof targets>>();
-  return row ?? { kcal: null, protein: null };
-}
 
 const addDays = (day: string, days: number) =>
   new Date(Date.parse(`${day}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
@@ -78,7 +68,7 @@ const system = (kitchen: Kitchen) =>
     kitchenRules(kitchen),
     "Follow their preferences, use up what they list, never serve what they dislike, and vary the dishes.",
     "Leftovers are fine for lunch when that suits the preferences: say so in the note.",
-    "kcal and protein are for one person, per serving.",
+    "kcal and protein are for one serving.",
   ].join(" ");
 
 const searchPlan = z.object({
@@ -139,14 +129,7 @@ export type Generated = { planned: number; wanted: number; cost: number; cookido
 
 export async function generatePlan(env: GenerateEnv, input: z.output<typeof generateInput>): Promise<Generated> {
   const { from, to, meals, wishes, note, days } = input;
-  await env.DB.prepare(
-    `INSERT INTO plan_targets (id, kcal, protein) VALUES (1, ?, ?)
-     ON CONFLICT (id) DO UPDATE SET kcal = excluded.kcal, protein = excluded.protein`,
-  )
-    .bind(input.kcal, input.protein)
-    .run();
-
-  const [nearby, allSaved, preferences, disliked, stock, kitchen, someday] = await Promise.all([
+  const [nearby, allSaved, preferences, disliked, stock, kitchen, someday, people] = await Promise.all([
     listPlan(env.DB, addDays(from, -14), to),
     listRecipes(env.DB),
     getPreferences(env.DB),
@@ -154,6 +137,7 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     listStock(env.DB),
     getKitchen(env.DB),
     listSomeday(env.DB),
+    listPeople(env.DB),
   ]);
   const thermomix = hasThermomix(kitchen);
   // Without a Thermomix, a saved Cookidoo recipe cannot be followed.
@@ -180,7 +164,8 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     `To use up or cook soon:\n${preferences.toUse || "nothing"}`,
     // Soonest to expire come first. The list is cut so that it stays cheap.
     `In their fridge, freezer and cupboards (use what expires soon first; old entries may be gone):\n${describeStock(stock.slice(0, 120)) || "not recorded"}`,
-    `Daily targets for one person: ${input.kcal ?? "no"} kcal, ${input.protein ?? "no"} g protein. ` +
+    describePeople(people),
+    `Everyone eats the same dishes. Choose them so that one serving suits the daily budget of whoever eats 1 serving. ` +
       `Breakfast is not planned: leave about a quarter of the daily targets for it. ` +
       `If lunch or dinner is not among the meals to fill, leave room for that too.`,
     `Foods they did not like, never to be served: ${named("ingredient")}\nDishes they did not like: ${named("recipe")}`,

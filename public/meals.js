@@ -6,11 +6,12 @@ import { badges } from "./dish.js";
 import { keepRecipe, openRecipes } from "./recipes.js";
 import { openPlanButton } from "./generate.js";
 import { isCookidoo, photo } from "./photos.js";
+import { amount, scaleLine } from "./scale.js";
 
 const MAIN_MEALS = ["Lunch", "Dinner"];
 const MEAL_ORDER = [...MAIN_MEALS, "Snack"];
 
-let data = { meals: [], recipes: [], preferences: {}, dislikes: [], someday: [] };
+let data = { meals: [], recipes: [], preferences: {}, dislikes: [], someday: [], people: [] };
 let weekStart = null; // the Monday shown, or null for this week
 let meal = null; // the planned meal on screen, or null when adding
 let mealId; // stays the same until a save succeeds, so a retry cannot duplicate it
@@ -41,6 +42,18 @@ function dayTotal(meals) {
   return figures({ kcal: totals[0], protein: totals[1] });
 }
 
+const portions = () => data.people.reduce((sum, p) => sum + p.portion, 0) || 1;
+
+/** What each person's planned meals add up to, beside their budget. Empty when cooking for one. */
+function eachTotal(meals) {
+  const known = meals.filter((m) => m.kcal !== null);
+  if (data.people.length < 2 || !known.length) return "";
+  const serving = known.reduce((sum, m) => sum + m.kcal, 0);
+  return data.people
+    .map((p) => `${p.name} ${whole(serving * p.portion)}${p.kcal === null ? "" : ` of ${whole(p.kcal)}`} kcal`)
+    .join(" · ");
+}
+
 /** A card: a photo, a small label, a name, and a line of details. */
 function tile(recipe, label, main, detail, onclick, facts = recipe) {
   return el(
@@ -69,8 +82,9 @@ function daySection(date, meals) {
       "h2",
       { className: "day-title" },
       `${name} ${day(date, { day: "numeric" })}`,
-      span("side", dayTotal(meals)),
+      span("side", data.people.length < 2 ? dayTotal(meals) : ""),
     ),
+    eachTotal(meals) && el("p", { className: "hint" }, eachTotal(meals)),
     el("ul", { className: "cards" }, ...meals.map((m) => el("li", {}, mealTile(m)))),
     el(
       "div",
@@ -119,9 +133,85 @@ function renderWeek() {
     await load();
     renderWeek();
   };
-  openPlanButton(start, addDays(start, 6), reload);
+  openPlanButton(start, addDays(start, 6), reload, data.people);
   renderDislikes();
+  $("people").querySelector(".side").textContent =
+    data.people.length === 1 && data.people[0].kcal === null
+      ? "1 person"
+      : data.people.map((p) => `${p.name}${p.kcal === null ? "" : ` ${whole(p.kcal)}`}`).join(", ");
 }
+
+/** The form for who is eating. Filled from what is saved, not while it is being typed in. */
+function drawPeople(people) {
+  const count = people.length;
+  const chips = [...new Set([1, 2, 3, 4, 5, 6, count])].sort((a, b) => a - b);
+  $("people-count").replaceChildren(
+    ...chips.map((n) =>
+      el(
+        "button",
+        {
+          type: "button",
+          "aria-pressed": String(n === count),
+          onclick: () => {
+            const typedSoFar = readPeople();
+            drawPeople(Array.from({ length: n }, (_, i) => typedSoFar[i] ?? data.people[i] ?? {}));
+            say("people-message", "Tap Save to keep the change.");
+          },
+        },
+        n === 1 ? "1 person" : String(n),
+      ),
+    ),
+  );
+  $("people-list").replaceChildren(
+    ...people.map((p, i) => {
+      const field = (key, label, value, props) => {
+        const id = `person-${key}-${i}`;
+        const input = el("input", { id, autocomplete: "off", value: value ?? "", ...props });
+        input.dataset.key = key;
+        return el("div", {}, el("label", { htmlFor: id }, label), input);
+      };
+      // The names given by default stay blank in the form.
+      const given = p.name === (i ? `Person ${i + 1}` : "You") ? "" : p.name;
+      return el(
+        "fieldset",
+        {},
+        el("legend", {}, i ? `Person ${i + 1}` : "You"),
+        field("name", "Name (optional)", given, { maxLength: 30 }),
+        el(
+          "div",
+          { className: "fields" },
+          field("kcal", "Calories a day", p.kcal, { inputMode: "numeric" }),
+          field("protein", "Protein a day, g", p.protein, { inputMode: "decimal" }),
+        ),
+      );
+    }),
+  );
+}
+
+/** What is in the form. A number that cannot be read is NaN. */
+const readPeople = () =>
+  [...$("people-list").children].map((row) => {
+    const value = (key) => row.querySelector(`[data-key="${key}"]`).value.trim();
+    const number = (key) => (value(key) ? readNumber(value(key)) : null);
+    return { name: value("name"), kcal: number("kcal"), protein: number("protein") };
+  });
+
+$("people-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const people = readPeople();
+  if (people.some((p) => Number.isNaN(p.kcal) || Number.isNaN(p.protein))) {
+    return say("people-message", "Enter calories and protein as numbers.", true);
+  }
+  $("people-save").disabled = true;
+  await attempt("people-message", async () => {
+    await api("PUT", "/people", { people });
+    await load();
+    renderWeek();
+    drawPeople(data.people);
+    say("people-message", "Saved.");
+  });
+  $("people-save").disabled = false;
+});
 
 async function load() {
   const start = currentStart();
@@ -131,6 +221,8 @@ async function load() {
 export async function openWeek(message = "") {
   await load();
   renderWeek();
+  drawPeople(data.people);
+  say("people-message", "");
   $("preferences-likes").value = data.preferences.preferences;
   $("preferences-use").value = data.preferences.toUse;
   say("preferences-message", "");
@@ -168,8 +260,38 @@ const recipeFacts = ({ kcal, protein }, saved) =>
     [saved?.servings ?? null, "servings"],
   );
 
-/** A recipe's link, ingredients and method. */
-function cooking(saved, ingredientsText) {
+/**
+ * Ingredient amounts for the number of servings being cooked, starting with everyone eating.
+ * "made" is how many servings the amounts as written are for, or null when that is not known.
+ */
+function ingredientList(ingredients, made) {
+  const title = el("h2");
+  const list = el("ul", { className: "ingredients" });
+  let cooking = made ? portions() : null;
+  const fewer = el("button", { type: "button", "aria-label": "Fewer servings", onclick: () => step(-0.5) }, "−");
+  const more = el("button", { type: "button", "aria-label": "More servings", onclick: () => step(0.5) }, "+");
+  const count = el("span", { role: "status" });
+  const note = el("p", { className: "hint" });
+  function step(by) {
+    cooking = Math.max(0.5, cooking + by);
+    draw();
+  }
+  function draw() {
+    const factor = made ? cooking / made : 1;
+    title.textContent = made ? "Ingredients" : "Ingredients as written";
+    list.replaceChildren(...ingredients.map((line) => el("li", {}, scaleLine(line, factor))));
+    if (!made) return;
+    count.textContent = `For ${amount(cooking)} serving${cooking > 1 ? "s" : ""}`;
+    fewer.disabled = cooking <= 0.5;
+    note.textContent =
+      factor === 1 ? "" : `Written for ${made}. Amounts at the start of a line are scaled; the method is as written.`;
+  }
+  draw();
+  return [title, made && el("div", { className: "stepper" }, fewer, count, more), made && note, list].filter(Boolean);
+}
+
+/** A recipe's link, ingredients and method. "made" is the servings its ingredients are for. */
+function cooking(saved, ingredientsText, made = saved?.servings ?? null) {
   const ingredients = (ingredientsText ?? "").split("\n").filter((line) => line.trim());
   return [
     saved?.url &&
@@ -178,11 +300,27 @@ function cooking(saved, ingredientsText) {
         { className: "primary", href: saved.url, target: "_blank", rel: "noopener noreferrer" },
         isCookidoo(saved) ? "Open in Cookidoo" : "Open the recipe",
       ),
-    ingredients.length && el("h2", {}, saved?.servings ? `Ingredients for ${saved.servings}` : "Ingredients"),
-    ingredients.length && el("ul", { className: "ingredients" }, ...ingredients.map((line) => el("li", {}, line))),
+    ...(ingredients.length ? ingredientList(ingredients, made) : []),
     saved?.method && el("h2", {}, "Method"),
     saved?.method && el("p", { className: "advice" }, saved.method),
   ].filter(Boolean);
+}
+
+/** What each person has of a planned meal. */
+function servings({ kcal, protein }) {
+  if (data.people.length < 2) return null;
+  return el(
+    "ul",
+    { className: "rows people-eat" },
+    ...data.people.map((p) =>
+      el(
+        "li",
+        {},
+        span("main", `${p.name}: ${amount(p.portion)} serving${p.portion > 1 ? "s" : ""}`),
+        span("side", figures({ kcal: kcal && kcal * p.portion, protein: protein && protein * p.portion })),
+      ),
+    ),
+  );
 }
 
 function renderCooking() {
@@ -194,7 +332,13 @@ function renderCooking() {
           el("p", { className: "when" }, `${meal.meal}, ${formatDate(meal.date)}`),
           recipeFacts(meal, saved && { minutes: saved.minutes }),
           meal.note && el("p", {}, meal.note),
-          ...cooking(saved, saved?.ingredients || meal.ingredients),
+          servings(meal),
+          // Claude's amounts for a dish with no recipe are for one serving.
+          ...cooking(
+            saved,
+            saved?.ingredients || meal.ingredients,
+            saved?.ingredients ? saved.servings : meal.source === "claude" ? 1 : null,
+          ),
         ].filter(Boolean)
       : []),
   );

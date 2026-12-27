@@ -8,9 +8,10 @@ import { CookidooError, type CookidooEnv } from "./cookidoo/env";
 import { deleteDislike, dislikeInput, listDislikes, saveDislikes } from "./dislikes";
 import { ideas } from "./ideas";
 import { addSomeday, listSomeday, removeSomeday } from "./someday";
-import { generateInput, type GenerateEnv, generatePlan, getTargets } from "./generate";
+import { generateInput, type GenerateEnv, generatePlan } from "./generate";
 import { getKitchen, kitchenInput, kitchenPicks, saveKitchen } from "./kitchen";
 import { handleMcp } from "./mcp";
+import { listPeople, peopleInput, savePeople } from "./people";
 import { findPhotos, photosInput } from "./photos";
 import {
   deletePlanned,
@@ -100,14 +101,15 @@ api.get("/shop/:line", async (c) => {
 api.use("/meals/*", requireSession);
 api.get("/meals", async (c) => {
   const [from, to] = ["from", "to"].map((key) => parse(date.optional(), c.req.query(key)));
-  const [meals, recipes, preferences, dislikes, someday] = await Promise.all([
+  const [meals, recipes, preferences, dislikes, someday, people] = await Promise.all([
     listPlan(c.env.DB, from, to),
     listRecipes(c.env.DB),
     getPreferences(c.env.DB),
     listDislikes(c.env.DB),
     listSomeday(c.env.DB),
+    listPeople(c.env.DB),
   ]);
-  return c.json({ meals, recipes, preferences, dislikes, someday });
+  return c.json({ meals, recipes, preferences, dislikes, someday, people });
 });
 api.put("/meals/:id", async (c) => {
   await savePlanned(c.env.DB, parse(plannedInput, await bodyWithId(c)));
@@ -121,6 +123,12 @@ api.use("/meal-preferences", requireSession);
 api.put("/meal-preferences", async (c) => {
   await savePreferences(c.env.DB, parse(preferencesInput, await c.req.json().catch(() => null)));
   return c.json({ ok: true });
+});
+api.use("/people", requireSession);
+api.put("/people", async (c) => {
+  const body = parse(z.object({ people: peopleInput }), await c.req.json().catch(() => null));
+  await savePeople(c.env.DB, body.people);
+  return c.json({ people: await listPeople(c.env.DB) });
 });
 api.use("/dislikes", requireSession);
 api.post("/dislikes", async (c) => {
@@ -191,7 +199,7 @@ api.delete("/stock/:id", async (c) => {
 
 // The Plan button, which calls the Claude API.
 api.use("/generate", requireSession);
-api.get("/generate", async (c) => c.json({ ...(await aiStatus(c.env)), targets: await getTargets(c.env.DB) }));
+api.get("/generate", async (c) => c.json(await aiStatus(c.env)));
 api.post("/generate", async (c) =>
   c.json(await generatePlan(c.env, parse(generateInput, await c.req.json().catch(() => null)))),
 );

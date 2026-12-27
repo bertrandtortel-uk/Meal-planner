@@ -46,9 +46,13 @@ function itemTile(item, withPlace) {
     el(
       "button",
       { type: "button", className: "tile", onclick: () => openItem(item) },
-      flag?.urgent && span("label flag", flag.text),
-      span("main", item.name),
-      span("detail", [withPlace && item.place, item.amount, !flag?.urgent && flag?.text, inPhoto, updated].filter(Boolean).join(" · ")),
+      el(
+        "span",
+        { className: "text" },
+        flag?.urgent && span("label flag", flag.text),
+        span("main", item.name),
+        span("detail", [withPlace && item.place, item.amount, !flag?.urgent && flag?.text, inPhoto, updated].filter(Boolean).join(" · ")),
+      ),
     ),
   );
 }

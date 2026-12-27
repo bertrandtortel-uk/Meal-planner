@@ -82,6 +82,7 @@ async function cookidoo(req, res) {
     return send(200, {
       id: "r1",
       title: "Leek soup",
+      descriptiveAssets: [{ square: "https://assets.tmecosys.com/image/upload/{transformation}/img/leek" }],
       servingSize: { quantity: { value: 4 } },
       times: [{ type: "totalTime", quantity: { value: 2100 } }],
       recipeIngredientGroups: [
@@ -232,4 +233,23 @@ test("signs in once for the account tools", async () => {
   assert.ok(seen.includes("DELETE /planning/en-GB/api/my-day/2026-12-28/recipes/r1"));
   assert.ok(!(await tool("add_to_cookidoo_shopping_list", { items: ["milk"] })).error);
   assert.equal(seen.filter((r) => r === "POST /login-srv/login").length, 2);
+});
+
+test("recipe photos are looked up once, for Cookidoo links only", async () => {
+  const post = (path, headers, body) =>
+    fetch(`http://localhost:${PORT}/api${path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+  const cookie = (await post("/login", {}, { passphrase: PASSPHRASE })).headers.get("set-cookie").split(";")[0];
+  const link = (id) => `https://cookidoo.co.uk/recipes/recipe/en-GB/${id}`;
+  const urls = [link("r1"), link("r404"), "https://example.com/recipes/r1"];
+  const expected = { photos: { [link("r1")]: "https://assets.tmecosys.com/image/upload/{transformation}/img/leek" }, pending: [] };
+  assert.equal((await post("/photos", {}, { urls })).status, 401);
+  assert.deepEqual(await (await post("/photos", { cookie }, { urls })).json(), expected);
+  assert.deepEqual(await (await post("/photos", { cookie }, { urls })).json(), expected);
+  // Only so many are looked up at once; the rest are left for the next request.
+  const many = await (await post("/photos", { cookie }, { urls: Array.from({ length: 8 }, (_, i) => link(`r${500 + i}`)) })).json();
+  assert.deepEqual(many.pending, [link("r506"), link("r507")]);
 });

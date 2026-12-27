@@ -1,5 +1,6 @@
 // "In season this week" on the Week tab. Nothing is fetched until it is opened.
 import { $, api, attempt, el, say, span } from "./common.js";
+import { photo } from "./photos.js";
 import { planRecipe, savedRecipes, shownWeek } from "./meals.js";
 
 const section = $("seasonal");
@@ -34,9 +35,8 @@ function card(pick) {
   return el(
     "li",
     { className: "pick" },
-    span("label", pick.produce),
-    span("main", pick.name),
-    span("detail", detail.join(" · ")),
+    photo(pick),
+    el("span", { className: "text" }, span("label", pick.produce), span("main", pick.name), span("detail", detail.join(" · "))),
     el(
       "div",
       { className: "actions" },

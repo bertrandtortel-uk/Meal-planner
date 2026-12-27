@@ -92,6 +92,8 @@ const MIGRATIONS: string[][] = [
     )`,
     `CREATE TABLE stock_photos (place TEXT PRIMARY KEY, taken_at TEXT NOT NULL)`,
   ],
+  // Where each Cookidoo recipe's photo is.
+  [`CREATE TABLE cookidoo_images (id TEXT PRIMARY KEY, image TEXT NOT NULL)`],
 ];
 
 let ready: Promise<void> | undefined;

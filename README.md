@@ -5,6 +5,7 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 ## Screens
 
 - **Week:** each day's meals, with a button for each empty one, and what to plan around.
+- **Didn't like:** after eating, mark the dish or a vegetable, fruit or spice in it. Claude avoids them when it plans.
 - **Recipes:** search, filters (Cookidoo, quick, high protein), ingredients and a link to the recipe.
 - **Settings:** the key that connects Claude.
 

@@ -1,6 +1,6 @@
 export const $ = (id) => document.getElementById(id);
 const TABS = ["week", "recipes", "settings"];
-const SUB_SCREENS = ["meal", "recipe", "recipe-edit"]; // reached from a tab, and keep it highlighted
+const SUB_SCREENS = ["meal", "recipe", "recipe-edit", "dislike"]; // reached from a tab, and keep it highlighted
 let tab = "week";
 
 /** The tab last shown, which is where Back goes. */

@@ -5,6 +5,7 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 ## Screens
 
 - **Week:** each day's meals, with a button for each empty one, and what to plan around.
+- **Stock:** what is in the fridge, freezer and cupboards, read from photos (with the Claude API key, under the same monthly limit) or typed in. Photos are not kept. Each item shows when it was last photographed or updated, and an optional use-by date that is flagged when close. The connector's `get_stock`, `save_stock` and `remove_stock` tools let Claude do the same from a chat.
 - **Didn't like:** after eating, mark the dish or a vegetable, fruit or spice in it. Claude avoids them when it plans.
 - **Recipes:** search, filters (Cookidoo, quick, high protein), ingredients and a link to the recipe.
 - **Settings:** the key that connects Claude.

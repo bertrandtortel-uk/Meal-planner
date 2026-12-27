@@ -19,6 +19,7 @@ import {
   recipeInput,
 } from "./meals";
 import { inSeason, liked } from "./seasonal";
+import { describeStock, listStock } from "./stock";
 import { date, UserError } from "./validate";
 
 export type GenerateEnv = AiEnv & CookidooEnv;
@@ -115,11 +116,12 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     .bind(input.kcal, input.protein)
     .run();
 
-  const [nearby, allSaved, preferences, disliked] = await Promise.all([
+  const [nearby, allSaved, preferences, disliked, stock] = await Promise.all([
     listPlan(env.DB, addDays(from, -14), to),
     listRecipes(env.DB),
     getPreferences(env.DB),
     listDislikes(env.DB),
+    listStock(env.DB),
   ]);
   const saved = allSaved.filter((r) => liked(r, disliked));
   const season = inSeason(from);
@@ -138,6 +140,8 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
   const household = [
     `Preferences:\n${preferences.preferences || "none given"}`,
     `To use up or cook soon:\n${preferences.toUse || "nothing"}`,
+    // Soonest to expire come first. The list is cut so that it stays cheap.
+    `In their fridge, freezer and cupboards (use what expires soon first; old entries may be gone):\n${describeStock(stock.slice(0, 120)) || "not recorded"}`,
     `Daily targets for one person: ${input.kcal ?? "no"} kcal, ${input.protein ?? "no"} g protein. ` +
       `The meals to fill are only part of a day if a main meal is not among them: leave room for it.`,
     `Foods they did not like, never to be served: ${named("ingredient")}\nDishes they did not like: ${named("recipe")}`,

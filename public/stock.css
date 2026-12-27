@@ -1,0 +1,14 @@
+/* The Stock tab. Everything else comes from style.css. */
+#stock-capture { margin-top: .5rem; }
+#stock-camera-block .secondary { flex: 1; }
+.stock-buttons { display: flex; gap: .75rem; margin-top: .75rem; }
+.thumbs { display: grid; grid-template-columns: repeat(4, 1fr); gap: .5rem; margin-top: .75rem; }
+.thumbs:empty { display: none; }
+.thumbs img { width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: .75rem; }
+.tile .flag { color: var(--danger); }
+#stock-add { margin-top: 1.5rem; }
+.review-row { display: flex; gap: .75rem; padding: .75rem 0; border-bottom: 1px solid var(--line); }
+.review-row > input { flex: none; width: 1.25rem; height: 1.25rem; margin-top: .875rem; padding: 0; -webkit-appearance: auto; appearance: auto; accent-color: var(--accent); }
+.review-row > div { flex: 1; min-width: 0; }
+.review-row .fields { margin-top: .5rem; }
+#review-drop { display: block; margin: .75rem auto 0; }

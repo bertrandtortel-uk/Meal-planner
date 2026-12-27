@@ -6,7 +6,8 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 
 - **Recipes** (the first screen): quick filters and search; the **one day** list's dishes that are a good idea now; the vegetables in season with a couple of recipes for each, from the app's own simple ones (`src/house-recipes.ts`), yours and Cookidoo's; and everything saved.
 - **One day:** recipes to try some time. They come back up when in season or using what is in stock, and the planner is told about them.
-- **On every dish:** the equipment, the total time with preparation, and a rough healthiness mark (worked out in `public/dish.js` from vegetables, protein, calories and rich ingredients).
+- **Photos:** a Cookidoo recipe shows its own. Any other dish shows that of a similar Cookidoo recipe: picked by eye for the app's own recipes (`src/house-photos.ts`), and found by the dish's name for the rest.
+- **On every dish:** a photo, the equipment, the total time with preparation, and a rough healthiness mark (worked out in `public/dish.js` from vegetables, protein, calories and rich ingredients).
 - **Week:** each day's meals, this week or next, with the Plan button and its choices for the week and for each day.
 - **Stock:** what is in the fridge, freezer and cupboards, read from photos (with the Claude API key, under the same monthly limit) or typed in. Photos are not kept. Each item shows when it was last photographed or updated, and an optional use-by date that is flagged when close. The connector's `get_stock`, `save_stock` and `remove_stock` tools let Claude do the same from a chat.
 - **Kitchen:** tick what you cook with (oven, Thermomix, air fryer and so on). The Plan button, the connector and the seasonal picks follow it. Nothing ticked means a Thermomix is assumed.

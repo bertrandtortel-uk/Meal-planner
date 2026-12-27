@@ -70,7 +70,10 @@ async function cookidoo(req, res) {
     const food = url.searchParams.get("query");
     if (food) {
       const hit = { rating: 4.5, numberOfRatings: 10 };
-      return send(200, { data: [{ ...hit, id: "r2", title: `${food} jam` }, { ...hit, id: "r1", title: `${food} soup` }] });
+      // Like the real search, nothing is found when a word is unknown.
+      const image = "https://assets.tmecosys.com/image/upload/{transformation}/img/found";
+      if (food.includes("surprise")) return send(200, { data: [] });
+      return send(200, { data: [{ ...hit, id: "r2", title: `${food} jam` }, { ...hit, id: "r1", title: `${food} soup`, image }] });
     }
     assert.equal(url.searchParams.get("ingredients"), "leek,potato");
     return send(200, {
@@ -251,6 +254,18 @@ test("recipe photos are looked up once, for Cookidoo links only", async () => {
   assert.equal((await post("/photos", {}, { urls })).status, 401);
   assert.deepEqual(await (await post("/photos", { cookie }, { urls })).json(), expected);
   assert.deepEqual(await (await post("/photos", { cookie }, { urls })).json(), expected);
+  // Other dishes are asked for by name: the app's own have a photo picked, the rest are searched for.
+  const names = ["name:Leek and potato soup", "name:Grandma's pie with surprise", "name:surprise"];
+  const searches = () => seen.filter((line) => line === "GET /search/en").length;
+  const before = searches();
+  const named = await (await post("/photos", { cookie }, { urls: names })).json();
+  assert.match(named.photos[names[0]], /^https:\/\/assets\.tmecosys\.com\/image\/upload\/\{transformation\}\/img\/recipe\//);
+  assert.equal(named.photos[names[1]], "https://assets.tmecosys.com/image/upload/{transformation}/img/found");
+  assert.equal(named.photos[names[2]], undefined);
+  // The pie is tried twice, the second time without its "with".
+  assert.equal(searches() - before, 3);
+  await post("/photos", { cookie }, { urls: names });
+  assert.equal(searches() - before, 3);
   // Only so many are looked up at once; the rest are left for the next request.
   const many = await (await post("/photos", { cookie }, { urls: Array.from({ length: 8 }, (_, i) => link(`r${500 + i}`)) })).json();
   assert.deepEqual(many.pending, [link("r506"), link("r507")]);

@@ -10,6 +10,7 @@
   <link rel="icon" href="/icon-192.png">
   <link rel="apple-touch-icon" href="/icon-192.png">
   <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/stock.css">
   <script type="module" src="/app.js"></script>
 </head>
 <body>
@@ -195,6 +196,70 @@
     </form>
   </main>
 
+  <main id="stock" hidden>
+    <header><h1>In stock</h1></header>
+    <div id="stock-capture">
+      <div class="chips" id="stock-places" aria-label="Which place">
+        <button type="button" aria-pressed="true">Fridge</button>
+        <button type="button" aria-pressed="false">Freezer</button>
+        <button type="button" aria-pressed="false">Cupboard</button>
+      </div>
+      <div id="stock-camera-block" hidden>
+        <input id="stock-camera" type="file" accept="image/*" capture="environment" hidden>
+        <input id="stock-files" type="file" accept="image/*" multiple hidden>
+        <div class="stock-buttons">
+          <button type="button" class="secondary" id="stock-take">Take a photo</button>
+          <button type="button" class="secondary" id="stock-choose">Choose photos</button>
+        </div>
+        <div id="stock-picked" hidden>
+          <div class="thumbs" id="stock-thumbs"></div>
+          <button type="button" class="primary" id="stock-read">Read the photo</button>
+          <button type="button" class="quiet centred" id="stock-clear">Remove photos</button>
+        </div>
+      </div>
+      <p class="hint" id="stock-hint"></p>
+    </div>
+    <p class="message" id="stock-message" role="status"></p>
+    <div id="stock-review" hidden>
+      <h2 id="review-title"></h2>
+      <p class="hint" id="review-hint"></p>
+      <form id="review-form" novalidate>
+        <ul class="rows" id="review-items"></ul>
+        <div id="review-gone-block" hidden>
+          <h2>Not in the photos</h2>
+          <p class="hint">Tick what is used up. The rest stays on the list.</p>
+          <ul class="rows" id="review-gone"></ul>
+        </div>
+        <button class="primary" id="review-save">Save to my stock</button>
+        <button type="button" class="quiet danger" id="review-drop">Discard</button>
+        <p class="message" id="review-message" role="status"></p>
+      </form>
+    </div>
+    <div id="stock-list"></div>
+    <button type="button" class="secondary" id="stock-add">Add by hand</button>
+  </main>
+
+  <main id="stock-item" hidden>
+    <header>
+      <h1 id="item-title">Add an item</h1>
+      <button class="quiet" id="item-back">Back</button>
+    </header>
+    <p class="hint" id="item-seen"></p>
+    <form id="item-form" novalidate>
+      <label for="item-name">Food</label>
+      <input id="item-name" maxlength="80" autocomplete="off">
+      <div class="fields">
+        <div><label for="item-place">Where</label><select id="item-place"><option>Fridge</option><option>Freezer</option><option>Cupboard</option></select></div>
+        <div><label for="item-amount">Amount (optional)</label><input id="item-amount" maxlength="40" autocomplete="off"></div>
+      </div>
+      <label for="item-expires">Use by (optional)</label>
+      <input id="item-expires" type="date">
+      <button class="primary" id="item-save">Save</button>
+      <button type="button" class="quiet danger centred" id="item-delete">Remove</button>
+      <p class="message" id="item-message" role="status"></p>
+    </form>
+  </main>
+
   <main id="settings" hidden>
     <header><h1>Settings</h1></header>
     <h2>Connect Claude</h2>
@@ -235,6 +300,7 @@
   <nav id="tabs" hidden>
     <button data-tab="week"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#week"></use></svg>Week</button>
     <button data-tab="recipes"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#recipes"></use></svg>Recipes</button>
+    <button data-tab="stock"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#stock"></use></svg>Stock</button>
     <button data-tab="settings"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#settings"></use></svg>Settings</button>
   </nav>
 </body>

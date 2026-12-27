@@ -2,6 +2,7 @@ import { $, api, say, show } from "./common.js";
 import { showApiStatus } from "./generate.js";
 import { openRecipes, openWeek } from "./meals.js";
 import "./seasonal.js";
+import { openStock } from "./stock.js";
 
 async function refreshKey(newKey = "") {
   const { createdAt } = await api("GET", "/claude-key");
@@ -34,7 +35,7 @@ async function open(tab) {
 
 const start = () => open(openWeek);
 
-const tabs = { week: openWeek, recipes: openRecipes, settings: openSettings };
+const tabs = { week: openWeek, recipes: openRecipes, stock: openStock, settings: openSettings };
 for (const button of document.querySelectorAll("#tabs button")) {
   button.addEventListener("click", () => open(tabs[button.dataset.tab]));
 }

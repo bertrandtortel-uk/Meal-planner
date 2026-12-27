@@ -17,6 +17,7 @@ import {
   recipeInput,
 } from "./meals";
 import { seasonalPicks } from "./seasonal";
+import { addStock, listPhotoTimes, listStock, PLACES, removeStockByName, stockInput } from "./stock";
 import { registerTescoTools } from "./tesco";
 import { date, parse, UserError } from "./validate";
 
@@ -27,6 +28,7 @@ const INSTRUCTIONS = [
   "Before planning meals: call get_meal_plan, and read the user's goal and daily calorie and protein targets with the get_goal tool of their Fit Feeder connector (get_food_log there shows what they have been eating). If Fit Feeder is not connected, ask for the targets.",
   "Use Cookidoo (Thermomix) recipes whenever possible: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.",
   "get_meal_plan lists what they did not like after eating it, under disliked: never plan a disliked recipe or a near copy of it, leave disliked foods out, and use the notes to judge what to suggest instead. When they say they did not like something, save it with save_dislikes.",
+  "get_stock lists what is in their fridge, freezer and cupboards, with when each was last seen and any expiry date: use what expires soon first, and treat old entries with caution. When they tell you what they have, or send you photos of it, save it with save_stock; when something is used up, remove_stock.",
   "Favour vegetables and fruit in season in the UK: get_seasonal_picks lists them.",
   "Keep meal plans and recipes here, not in Fit Feeder. When the user says they ate something, log it with Fit Feeder's add_food.",
 ].join(" ");
@@ -264,6 +266,63 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
         const { picks, ...season } = await seasonalPicks(env, date);
         return JSON.stringify({ ...season, picks: picks.map(({ ingredients: _, ...pick }) => pick) });
       }),
+  );
+
+  server.registerTool(
+    "get_stock",
+    {
+      title: "Get stock",
+      description:
+        "Returns what is in the user's fridge, freezer and cupboards, soonest to expire first: amount, expiry date if known, when it was last seen (updatedAt), when a photo last showed it (photoAt), and when each place was last photographed.",
+      inputSchema: z.object({}),
+      annotations: READ,
+    },
+    async () => {
+      const [items, lastPhotos] = await Promise.all([listStock(env.DB), listPhotoTimes(env.DB)]);
+      return json({ items: items.map(({ id: _, ...item }) => item), last_photos: lastPhotos });
+    },
+  );
+
+  server.registerTool(
+    "save_stock",
+    {
+      title: "Save stock",
+      description:
+        "Records food the user has, from what they say or from photos they send you. One with the same name in the same place is updated, so use the names get_stock gives. Give expires only for a date the user said or that you can read on the pack: never estimate it.",
+      inputSchema: z.object({
+        items: z
+          .array(
+            z.object({
+              place: z.enum(PLACES),
+              name: stockInput.shape.name,
+              amount: stockInput.shape.amount.describe("Such as: 2 tins, or half a bag"),
+              expires: date.optional().describe("YYYY-MM-DD, only if known"),
+            }),
+          )
+          .min(1)
+          .max(100),
+      }),
+      annotations: { ...ADD, destructiveHint: true, idempotentHint: true },
+    },
+    ({ items }) =>
+      attempt(async () => {
+        await addStock(env.DB, items.map((item) => parse(stockInput, item)));
+        return `Saved ${items.length} items.`;
+      }),
+  );
+
+  server.registerTool(
+    "remove_stock",
+    {
+      title: "Remove stock",
+      description: "Takes food off the stock list when the user says it is used up, thrown out or not there.",
+      inputSchema: z.object({
+        names: z.array(z.string()).min(1).max(100),
+        place: z.enum(PLACES).optional().describe("Leave out to remove it everywhere"),
+      }),
+      annotations: { ...ADD, destructiveHint: true, idempotentHint: true },
+    },
+    ({ names, place }) => attempt(async () => `Removed ${await removeStockByName(env.DB, names, place)} items.`),
   );
 
   registerTescoTools(server);

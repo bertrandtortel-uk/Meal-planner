@@ -94,6 +94,8 @@
             <button type="button" aria-pressed="true">Lunch</button>
             <button type="button" aria-pressed="true">Dinner</button>
             <button type="button" aria-pressed="false">Snack</button>
+            <button type="button" aria-pressed="false">Baking</button>
+            <button type="button" aria-pressed="false">Dessert</button>
           </div>
         </details>
         <button class="primary" id="plan-go">Plan the empty meals</button>
@@ -114,7 +116,7 @@
       <form id="meal-form" novalidate>
         <div class="fields">
           <div><label for="meal-date">Date</label><input id="meal-date" type="date" required></div>
-          <div><label for="meal-kind">Meal</label><select id="meal-kind"><option>Lunch</option><option>Dinner</option><option>Snack</option></select></div>
+          <div><label for="meal-kind">Meal</label><select id="meal-kind"><option>Lunch</option><option>Dinner</option><option>Snack</option><option>Baking</option><option>Dessert</option></select></div>
         </div>
         <label for="meal-recipe">Saved recipe (optional)</label>
         <select id="meal-recipe"></select>

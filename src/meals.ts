@@ -4,7 +4,16 @@ import { date, id, name, note, UserError } from "./validate";
 
 const lines = z.string().trim().max(3000, "Keep it under 3,000 characters.").default("");
 
-export const MEALS = ["Lunch", "Dinner", "Snack"] as const;
+export const MEALS = ["Lunch", "Dinner", "Snack", "Baking", "Dessert"] as const;
+/** Planned on Saturdays and Sundays only. */
+export const WEEKEND_MEALS: readonly string[] = ["Baking", "Dessert"];
+
+export const fitsDay = (meal: string, date: string) =>
+  !WEEKEND_MEALS.includes(meal) || [0, 6].includes(new Date(`${date}T12:00:00Z`).getUTCDay());
+
+function requireDay({ meal, date }: { meal: string; date: string }): void {
+  if (!fitsDay(meal, date)) throw new UserError(`${meal} is planned on Saturdays and Sundays only.`);
+}
 
 export const nutrients = {
   kcal: z.number().int("Enter whole calories.").min(0, "Enter 0 or more.").max(10000, "That is more than 10,000 kcal."),
@@ -114,7 +123,7 @@ export async function deleteRecipe(db: D1Database, recipeId: string): Promise<vo
   await db.prepare("DELETE FROM recipes WHERE id = ?").bind(recipeId).run();
 }
 
-/** In date order, then lunch to snack. The date range is inclusive. Breakfasts saved before are kept but not shown. */
+/** In date order, then lunch to dessert. The date range is inclusive. Breakfasts saved before are kept but not shown. */
 export async function listPlan(db: D1Database, from = "0000-01-01", to = "9999-12-31"): Promise<PlannedMeal[]> {
   const order = MEALS.map((meal, i) => `WHEN '${meal}' THEN ${i}`).join(" ");
   const { results } = await db
@@ -143,6 +152,7 @@ async function requireRecipe(db: D1Database, recipeId: string | null): Promise<v
 
 /** A meal the user adds or edits in the app. One meal of each kind a day. */
 export async function savePlanned(db: D1Database, meal: z.output<typeof plannedInput>): Promise<void> {
+  requireDay(meal);
   await requireRecipe(db, meal.recipeId);
   const taken = await db
     .prepare("SELECT title FROM planned_meals WHERE date = ? AND meal = ? AND id <> ?")
@@ -169,6 +179,7 @@ export async function planMeals(
   meals: z.output<typeof plannedInput>[],
   replaceMine: boolean,
 ): Promise<z.output<typeof plannedInput>[]> {
+  meals.forEach(requireDay);
   if (new Set(meals.map((m) => `${m.date} ${m.meal}`)).size < meals.length) {
     throw new UserError("Each date and meal can only be given once. Put a second dish in the same title.");
   }

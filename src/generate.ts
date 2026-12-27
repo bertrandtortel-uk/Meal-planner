@@ -10,6 +10,7 @@ import { type Dislike, listDislikes } from "./dislikes";
 import { describeKitchen, getKitchen, hasThermomix, type Kitchen, kitchenRules } from "./kitchen";
 import { describePeople, listPeople } from "./people";
 import {
+  fitsDay,
   getPreferences,
   listPlan,
   listRecipes,
@@ -19,6 +20,7 @@ import {
   planMeals,
   type Recipe,
   recipeInput,
+  WEEKEND_MEALS,
 } from "./meals";
 import { inSeason, liked } from "./seasonal";
 import { listSomeday } from "./someday";
@@ -85,12 +87,13 @@ const weekPlan = z.object({
       title: z.string().describe("Name of the dish"),
       kcal: z.number().describe("For one person"),
       protein: z.number().describe("Grams for one person"),
-      ingredients: z.string().describe("Only for own: one a line with amounts for one. Otherwise empty"),
+      ingredients: z.string().describe("Only for own: one a line with amounts for one, or for all the portions of a bake or dessert. Otherwise empty"),
       method: z
         .string()
         .describe(`Only for own dishes that are cooked: ${METHOD_STYLE}. Otherwise empty`),
       note: z.string().describe("Short, or empty"),
       minutes: z.number().optional().describe("Only for own: total time, preparation included"),
+      servings: z.number().optional().describe("Only for own Baking or Dessert: how many portions the ingredients make"),
     }),
   ),
 });
@@ -152,7 +155,7 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
   const slots: { date: string; meal: (typeof MEALS)[number] }[] = [];
   for (let day = from; day <= to; day = addDays(day, 1)) {
     for (const meal of MEALS) {
-      if (!meals.includes(meal) || taken.has(`${day} ${meal}`) || (meal === "Dinner" && days[day] === "out")) continue;
+      if (!meals.includes(meal) || !fitsDay(meal, day) || taken.has(`${day} ${meal}`) || (meal === "Dinner" && days[day] === "out")) continue;
       slots.push({ date: day, meal });
     }
   }
@@ -168,6 +171,12 @@ export async function generatePlan(env: GenerateEnv, input: z.output<typeof gene
     `Everyone eats the same dishes. Choose them so that one serving suits the daily budget of whoever eats 1 serving. ` +
       `Breakfast is not planned: leave about a quarter of the daily targets for it. ` +
       `If lunch or dinner is not among the meals to fill, leave room for that too.`,
+    ...(slots.some((s) => WEEKEND_MEALS.includes(s.meal))
+      ? [
+          "Baking and Dessert are weekend extras. Baking is something to bake, such as bread, muffins or a cake. Dessert is a pudding. " +
+            "For both, kcal and protein are for one portion: keep that day's other meals light enough for it.",
+        ]
+      : []),
     `Foods they did not like, never to be served: ${named("ingredient")}\nDishes they did not like: ${named("recipe")}`,
     `In season in the UK, to favour where it suits: ${[...season.vegetables, ...season.fruit].join(", ")}`,
     `Saved recipes they want to try one day (work in one or two where they fit): ${
@@ -271,11 +280,11 @@ async function save(
       const key = name.toLowerCase();
       if (byName.has(key) || fresh.has(key)) recipeName = name;
       else if (!taken.has(key)) {
-        // The amounts Claude gives for its own dish are for one.
+        // The amounts Claude gives for its own dish are for one, except a bake or dessert made in several portions.
         const result = recipeInput.safeParse({
           id: crypto.randomUUID(),
           name,
-          servings: 1,
+          servings: WEEKEND_MEALS.includes(m.meal) && m.servings ? Math.min(50, Math.max(1, whole(m.servings, 50))) : 1,
           minutes: m.minutes ? Math.max(1, whole(m.minutes, 1440)) : null,
           kcal: whole(m.kcal, 10_000),
           protein: whole(m.protein, 1000),

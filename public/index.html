@@ -39,11 +39,21 @@
     </div>
     <nav class="strip" id="week-strip" aria-label="Days"></nav>
     <p class="message" id="week-message" role="status"></p>
+    <details id="people">
+      <summary><span>Cooking for</span><span class="side"></span></summary>
+      <form id="people-form" novalidate>
+        <div class="chips" id="people-count" aria-label="How many people"></div>
+        <div id="people-list"></div>
+        <p class="hint">Calories and protein are a day's budget, breakfast included. Everyone eats the same dishes, in portions that follow their calories.</p>
+        <button class="secondary" id="people-save">Save</button>
+        <p class="message" id="people-message" role="status"></p>
+      </form>
+    </details>
     <details id="meal-preferences">
       <summary><span>What to plan around</span><span class="side"></span></summary>
       <form id="preferences-form" novalidate>
         <label for="preferences-likes">Preferences</label>
-        <textarea id="preferences-likes" maxlength="3000" rows="4" placeholder="Cooking for two, 30 minutes on weekdays, no mushrooms…"></textarea>
+        <textarea id="preferences-likes" maxlength="3000" rows="4" placeholder="30 minutes on weekdays, no mushrooms…"></textarea>
         <label for="preferences-use">To use up or cook soon</label>
         <textarea id="preferences-use" maxlength="3000" rows="3" placeholder="Half a bag of spinach, want to try miso salmon…"></textarea>
         <button class="secondary" id="preferences-save">Save</button>
@@ -79,15 +89,11 @@
           <div id="plan-days"></div>
         </details>
         <details>
-          <summary><span>Meals and daily targets</span><span class="side"></span></summary>
+          <summary><span>Meals to plan</span><span class="side"></span></summary>
           <div class="chips" id="plan-meals">
             <button type="button" aria-pressed="true">Lunch</button>
             <button type="button" aria-pressed="true">Dinner</button>
             <button type="button" aria-pressed="false">Snack</button>
-          </div>
-          <div class="fields">
-            <div><label for="plan-kcal">Calories a day</label><input id="plan-kcal" inputmode="numeric" autocomplete="off"></div>
-            <div><label for="plan-protein">Protein a day, g</label><input id="plan-protein" inputmode="decimal" autocomplete="off"></div>
           </div>
         </details>
         <button class="primary" id="plan-go">Plan the empty meals</button>

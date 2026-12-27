@@ -209,3 +209,26 @@ test("recipes saved for one day come up when the season or the stock makes it a 
   assert.deepEqual((await get("/meals")).someday, []);
   await call("DELETE", `/recipes/${plain}`);
 });
+
+test("the people cooked for are saved, each with a budget and a portion", async () => {
+  assert.equal((await call("PUT", "/people", { people: [{}] }, {})).status, 401);
+  assert.deepEqual((await get("/meals")).people, [{ name: "You", kcal: null, protein: null, portion: 1 }]);
+  assert.equal((await call("PUT", "/people", { people: [] })).status, 400);
+  assert.equal((await call("PUT", "/people", { people: Array(9).fill({}) })).status, 400);
+  assert.equal((await call("PUT", "/people", { people: [{ kcal: -1 }] })).status, 400);
+  assert.equal((await call("PUT", "/people", { people: [{ kcal: 2000, protein: 120 }, { name: "Sam", kcal: 2500 }, {}] })).status, 200);
+  assert.deepEqual((await get("/meals")).people.map((p) => [p.name, p.kcal, p.portion]), [
+    ["You", 2000, 1],
+    ["Sam", 2500, 1.25],
+    ["Person 3", null, 1],
+  ]);
+
+  const { key } = await (await call("POST", "/claude-key")).json();
+  const use = (name, args = {}) => mcpResult(key, "tools/call", { name, arguments: args });
+  const plan = JSON.parse((await use("get_meal_plan")).content[0].text);
+  assert.equal(plan.servings_a_meal_in_all, 3.25);
+  assert.equal(plan.people[1].servings_a_meal, 1.25);
+  const saved = await use("save_people", { people: [{ name: "Bo", kcal: 1800 }] });
+  assert.match(saved.content[0].text, /Cooking for 1\./);
+  assert.deepEqual((await get("/meals")).people, [{ name: "Bo", kcal: 1800, protein: null, portion: 1 }]);
+});

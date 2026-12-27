@@ -98,6 +98,12 @@ const MIGRATIONS: string[][] = [
   [`CREATE TABLE kitchen (id INTEGER PRIMARY KEY CHECK (id = 1), equipment TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '')`],
   // Recipes saved to try one day.
   [`CREATE TABLE someday (recipe_id TEXT PRIMARY KEY REFERENCES recipes (id) ON DELETE CASCADE, added_at TEXT NOT NULL)`],
+  // Who is being cooked for. The daily targets typed before become the first person's.
+  [
+    `CREATE TABLE household (id INTEGER PRIMARY KEY CHECK (id = 1), people TEXT NOT NULL)`,
+    `INSERT INTO household (id, people)
+     SELECT 1, json_array(json_object('name', '', 'kcal', kcal, 'protein', protein)) FROM plan_targets`,
+  ],
 ];
 
 let ready: Promise<void> | undefined;

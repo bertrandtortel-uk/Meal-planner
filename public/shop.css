@@ -19,7 +19,7 @@
 .swap .shot, .lines .shot { width: 2.5rem; height: 2.5rem; }
 .swap a { display: inline-block; margin-top: .5rem; font-size: .875rem; }
 .stepper { display: flex; align-items: center; gap: .5rem; margin-top: .5rem; }
-.rows .stepper button { display: block; width: 2.75rem; min-height: 2.75rem; margin: 0; padding: 0; border-radius: .75rem; background: var(--fill); color: var(--accent); text-align: center; }
+.stepper button, .rows .stepper button { display: block; width: 2.75rem; min-height: 2.75rem; margin: 0; padding: 0; border-radius: .75rem; background: var(--fill); color: var(--accent); text-align: center; }
 .stepper span { min-width: 1.5rem; text-align: center; }
 .sum { margin-top: 1.5rem; }
 .sum .saving { display: block; color: var(--accent); font-size: .875rem; font-weight: 600; }

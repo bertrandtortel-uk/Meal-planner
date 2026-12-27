@@ -96,7 +96,7 @@ after(async () => {
   await rm(dir, { recursive: true, force: true });
 });
 
-const request = { from: "2026-10-05", to: "2026-10-06", meals: ["Dinner"], kcal: 2200, protein: 150 };
+const request = { from: "2026-10-05", to: "2026-10-06", meals: ["Dinner"] };
 const meal = (date, extra) => ({
   date,
   meal: "Dinner",
@@ -113,6 +113,7 @@ const meal = (date, extra) => ({
 
 test("fills the empty meals from real recipes and counts the cost", async () => {
   await call("PUT", "/meals/11111111-1111-4111-8111-111111111111", { date: "2026-10-05", meal: "Lunch", title: "Mine" });
+  await call("PUT", "/people", { people: [{ kcal: 2200, protein: 150 }, { name: "Sam", kcal: 1650 }] });
   answers = [
     { searches: ["leek soup"] },
     // A made-up recipe id and a meal that was not asked for are both left out.
@@ -124,6 +125,7 @@ test("fills the empty meals from real recipes and counts the cost", async () => 
   assert.match(asked[0].auth, /sk-test$/);
   assert.equal(asked[0].body.fallbacks, "default");
   assert.match(asked[1].body.messages[0].content, /3 leeks/);
+  assert.match(asked[1].body.messages[0].content, /You: 2200 kcal, 150 g protein; 1 servings\n- Sam: 1650 kcal; 0\.75 servings/);
 
   const week = await (await call("GET", "/meals?from=2026-10-05&to=2026-10-06")).json();
   assert.deepEqual(week.meals.map((m) => [m.meal, m.title, m.kcal, m.protein, m.source]), [
@@ -132,7 +134,7 @@ test("fills the empty meals from real recipes and counts the cost", async () => 
   ]);
   assert.equal(week.recipes[0].url, `${FAKE}/recipes/recipe/en-GB/r1`);
   const status = await (await call("GET", "/generate")).json();
-  assert.deepEqual([status.ready, status.spent.toFixed(2), status.targets.kcal], [true, "0.12", 2200]);
+  assert.deepEqual([status.ready, status.spent.toFixed(2)], [true, "0.12"]);
 });
 
 test("dislikes and the season reach Claude, and a disliked food is never planned", async () => {

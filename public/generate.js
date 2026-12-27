@@ -1,12 +1,11 @@
 // The "Plan with Claude" block on the Week screen, and its status in Settings.
-import { $, api, el, formatDate, localToday, readNumber, say } from "./common.js";
+import { $, api, el, formatDate, localToday, say } from "./common.js";
 
 const DAY_KINDS = [["", "Usual"], ["quick", "Quick"], ["cook", "Time to cook"], ["out", "Out for dinner"]];
 
-let week; // { from, to, reload }, for the week on screen
+let week; // { from, to, reload, people }, for the week on screen
 let ready = false; // whether the app has a key to plan with itself
 let busy = false;
-let filled = false; // the targets are filled in once, so typing is not overwritten
 
 const money = (dollars) => `$${dollars.toFixed(2)}`;
 
@@ -25,9 +24,9 @@ function drawDays(from, to) {
   $("plan-days").replaceChildren(...rows);
 }
 
-export async function openPlanButton(start, end, reload) {
+export async function openPlanButton(start, end, reload, people) {
   const today = localToday();
-  week = { from: start < today ? today : start, to: end, reload };
+  week = { from: start < today ? today : start, to: end, reload, people };
   if (end >= today) drawDays(week.from, end);
   $("plan-block").hidden = end < today;
   if (busy) return;
@@ -39,11 +38,6 @@ export async function openPlanButton(start, end, reload) {
     $("plan-hint").textContent = ready
       ? `Fills the empty meals of this week. About 20 to 30 cents a time; ${money(status.spent)} of ${money(status.limit)} used this month.`
       : "Choose what you want, then paste it into a chat with Claude. To plan from here instead, set up the API key in Settings.";
-    if (!filled) {
-      $("plan-kcal").value = status.targets.kcal ?? "";
-      $("plan-protein").value = status.targets.protein ?? "";
-      filled = true;
-    }
   } catch (error) {
     say("plan-message", error.message, true);
   }
@@ -56,31 +50,23 @@ export async function showApiStatus() {
     : "Off. The app never calls the paid API until you add your own key.";
 }
 
-const typed = (id) => {
-  const value = $(id).value.trim();
-  return value ? readNumber(value) : null;
-};
-
 $("plan-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const meals = [...document.querySelectorAll('#plan-meals [aria-pressed="true"]')].map((b) => b.textContent);
-  const kcal = typed("plan-kcal");
-  const protein = typed("plan-protein");
-  if (Number.isNaN(kcal) || Number.isNaN(protein)) return say("plan-message", "Enter calories and protein as numbers.", true);
   const { from, to } = week;
   const wishes = [...document.querySelectorAll('#plan-wishes [aria-pressed="true"]')].map((b) => b.textContent);
   const note = $("plan-note").value.trim();
   const days = Object.fromEntries(
     [...document.querySelectorAll("#plan-days select")].filter((s) => s.value).map((s) => [s.dataset.date, s.value]),
   );
-  if (!ready) return copyAsk({ from, to, meals, kcal, protein, wishes, note, days });
+  if (!ready) return copyAsk({ from, to, meals, wishes, note, days });
   busy = true;
   $("plan-go").disabled = true;
   say("plan-message", "Planning… this takes a minute or two. Keep the app open.");
   let message;
   let failed = false;
   try {
-    const done = await api("POST", "/generate", { from, to, meals, kcal, protein, wishes, note, days });
+    const done = await api("POST", "/generate", { from, to, meals, wishes, note, days });
     message = [
       `Planned ${done.planned} of ${done.wanted} meals for ${money(done.cost)}.`,
       !done.cookidoo && "Cookidoo did not answer, so none are from there.",
@@ -103,11 +89,13 @@ for (const button of document.querySelectorAll("#plan-meals button, #plan-wishes
 }
 
 /** Without a key, the same choices go into a request to paste into a chat. */
-async function copyAsk({ from, to, meals, kcal, protein, wishes, note, days }) {
+async function copyAsk({ from, to, meals, wishes, note, days }) {
   const text = [
     `Plan the empty meals from ${from} to ${to} in Meal Planner: ${meals.join(", ").toLowerCase()}.`,
     "Use my goal and targets from Fit Feeder, and suit the recipes to my kitchen equipment.",
-    (kcal || protein) && `Daily targets: ${[kcal && `${kcal} kcal`, protein && `${protein} g protein`].filter(Boolean).join(", ")}.`,
+    `Cooking for ${week.people.length}: ${week.people
+      .map((p) => [p.name, p.kcal && `${p.kcal} kcal a day`, p.protein && `${p.protein} g protein`].filter(Boolean).join(" "))
+      .join("; ")}.`,
     wishes.length && `This week: ${wishes.join(", ").toLowerCase()}.`,
     note && `Also: ${note}`,
     ...Object.entries(days).map(([date, kind]) => `${formatDate(date)}: ${DAY_KINDS.find(([value]) => value === kind)[1].toLowerCase()}.`),

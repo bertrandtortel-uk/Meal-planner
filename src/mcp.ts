@@ -7,6 +7,7 @@ import { deleteDislike, dislikeInput, listDislikes, mentions, saveDislikes } fro
 import type { AppEnv } from "./index";
 import { METHOD_STYLE } from "./generate";
 import { getKitchen, kitchenPicks, kitchenRules } from "./kitchen";
+import { describePeople, listPeople, peopleInput, savePeople, totalPortions } from "./people";
 import {
   getPreferences,
   listPlan,
@@ -27,7 +28,8 @@ const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Satur
 
 const INSTRUCTIONS = [
   "Meal Planner: the user's weekly meal plan, saved recipes and food preferences.",
-  "Before planning meals: call get_meal_plan, and read the user's goal and daily calorie and protein targets with the get_goal tool of their Fit Feeder connector (get_food_log there shows what they have been eating). If Fit Feeder is not connected, ask for the targets.",
+  "Before planning meals: call get_meal_plan, which gives under people who is being cooked for, each one's daily calorie and protein budget, and how many servings of a dish they eat. If the first person has no budget, read their goal and daily targets with the get_goal tool of their Fit Feeder connector (get_food_log there shows what they have been eating), or ask. When they say how many they are cooking for, or give a budget, save it with save_people.",
+  "Everyone eats the same dishes: give kcal and protein for one serving, chosen to suit whoever eats 1 serving.",
   "Breakfast is not planned: plan lunch, dinner and snacks only, and leave about a quarter of the daily targets for breakfast.",
   "get_meal_plan gives kitchen: the equipment they have and how to choose recipes for it. Follow that over any general preference for Cookidoo: they do not want every dish made in the Thermomix. If no equipment is listed, say they can tick it on the Kitchen tab.",
   `For Thermomix dishes use Cookidoo recipes: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). For other equipment, use a recipe page you have found, or write your own with ${METHOD_STYLE}. Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.`,
@@ -68,7 +70,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
     {
       title: "Get meal plan",
       description:
-        "Returns what you need to plan meals: the user's kitchen equipment, their food preferences, the foods and recipes they did not like after eating them, what they want to use or cook soon, the recipes they saved to try one day, the names of their saved recipes, and the meals planned in a date range. kcal and protein are for one person. A meal with source app was put in by the user. Use get_recipes for ingredients. Their goal and daily targets are not here: get those from Fit Feeder's get_goal.",
+        "Returns what you need to plan meals: the user's kitchen equipment, their food preferences, the foods and recipes they did not like after eating them, what they want to use or cook soon, the recipes they saved to try one day, the names of their saved recipes, and the meals planned in a date range. kcal and protein are for one serving. A meal with source app was put in by the user. Also who is being cooked for, with each one's daily budget and servings. Use get_recipes for ingredients. Their goal is in Fit Feeder's get_goal.",
       inputSchema: z.object({
         from: date.optional().describe("First date, YYYY-MM-DD"),
         to: date.optional().describe("Last date, YYYY-MM-DD"),
@@ -76,17 +78,20 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
       annotations: READ,
     },
     async ({ from, to }) => {
-      const [{ preferences, toUse }, recipes, meals, dislikes, kitchen, someday] = await Promise.all([
+      const [{ preferences, toUse }, recipes, meals, dislikes, kitchen, someday, people] = await Promise.all([
         getPreferences(env.DB),
         listRecipes(env.DB),
         listPlan(env.DB, from, to),
         listDislikes(env.DB),
         getKitchen(env.DB),
         listSomeday(env.DB),
+        listPeople(env.DB),
       ]);
       const disliked = (kind: string) =>
         dislikes.filter((d) => d.kind === kind).map(({ name, note, dish }) => ({ name, note, eaten_in: dish }));
       return json({
+        people: people.map(({ name, kcal, protein, portion }) => ({ name, daily_kcal: kcal, daily_protein: protein, servings_a_meal: portion })),
+        servings_a_meal_in_all: totalPortions(people),
         kitchen: kitchen.equipment.length || kitchen.notes
           ? { equipment: kitchen.equipment, notes: kitchen.notes, how_to_choose: kitchenRules(kitchen) }
           : "not recorded",
@@ -180,9 +185,9 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
               meal: z.enum(MEALS),
               recipe: z.string().optional().describe("Exact name of a saved recipe"),
               title: z.string().optional().describe("Name of the dish. Needed if there is no recipe"),
-              kcal: nutrients.kcal.optional().describe("For one person. Leave out to use the recipe's"),
-              protein: nutrients.protein.optional().describe("Grams for one person. Leave out to use the recipe's"),
-              ingredients: z.string().optional().describe("Only without a recipe: one a line, with amounts"),
+              kcal: nutrients.kcal.optional().describe("For one serving. Leave out to use the recipe's"),
+              protein: nutrients.protein.optional().describe("Grams for one serving. Leave out to use the recipe's"),
+              ingredients: z.string().optional().describe("Only without a recipe: one a line, with amounts for one serving"),
               note: z.string().optional().describe("Such as: cook double, or leftovers from Monday"),
             }),
           )
@@ -223,6 +228,33 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
           answer += ` Check, they did not like these: ${[...new Set(warnings)].join("; ")}. Swap the dish or say how to leave the food out.`;
         }
         return answer;
+      }),
+  );
+
+  server.registerTool(
+    "save_people",
+    {
+      title: "Save who is eating",
+      description:
+        "Sets who is being cooked for, with each one's daily calorie and protein budget. Give everyone, the user first: it replaces the list, so start from the people in get_meal_plan. Only save what they said, or their own targets from Fit Feeder.",
+      inputSchema: z.object({
+        people: z
+          .array(
+            z.object({
+              name: z.string().optional(),
+              kcal: nutrients.kcal.optional().describe("A day"),
+              protein: nutrients.protein.optional().describe("Grams a day"),
+            }),
+          )
+          .min(1)
+          .max(8),
+      }),
+      annotations: { ...ADD, destructiveHint: true, idempotentHint: true },
+    },
+    ({ people }) =>
+      attempt(async () => {
+        await savePeople(env.DB, parse(peopleInput, people));
+        return describePeople(await listPeople(env.DB));
       }),
   );
 

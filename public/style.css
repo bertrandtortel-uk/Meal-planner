@@ -192,6 +192,8 @@ h2.day-title .side { font-weight: 400; }
 .when { margin: .75rem 0 0; color: var(--muted); }
 .slots { display: flex; gap: .5rem; margin-top: .625rem; }
 .slots button { flex: 1; min-height: 2.75rem; padding: 0 .25rem; border: 1px dashed var(--line); font-size: .8125rem; color: var(--muted); }
+.people-eat li { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .25rem .75rem; padding: .5rem 0; }
+#people-list label { display: block; margin-top: .5rem; }
 .chips button { padding: 0 .875rem; border: 1px solid var(--line); border-radius: 2rem; font-size: .875rem; color: var(--muted); }
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .75rem; }
 .chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }

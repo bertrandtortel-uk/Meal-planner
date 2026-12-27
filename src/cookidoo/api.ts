@@ -19,6 +19,9 @@ const LINKS = {
 
 export const NOT_FOUND = "Cookidoo found nothing for that.";
 
+/** Cookidoo answers 403 to a request that does not say what is asking, and a Worker says nothing by itself. */
+const AGENT = { "User-Agent": "meal-planner/1.0" };
+
 const directories = new Map<string, Record<string, { href?: string } | { href?: string }[]>>();
 
 /** Fills a path such as /planning/{lang}/api/my-day/{dayKey}. */
@@ -27,7 +30,7 @@ async function path(env: CookidooEnv, call: keyof typeof LINKS, values: { day?: 
   const url = `${env.COOKIDOO_URL}/${service}/.well-known/home`;
   let links = directories.get(url);
   if (!links) {
-    const response = await fetch(url, { headers: { Accept: "application/json" } });
+    const response = await fetch(url, { headers: { ...AGENT, Accept: "application/json" } });
     if (!response.ok) throw new CookidooError(`Could not reach Cookidoo (status ${response.status}).`);
     links = ((await response.json()) as { _links?: typeof links })._links ?? {};
     directories.set(url, links);
@@ -69,6 +72,7 @@ export async function cookidoo<T>(env: CookidooEnv, call: keyof typeof LINKS, op
     fetch(url, {
       method: options.method ?? "GET",
       headers: {
+        ...AGENT,
         Accept: options.accept ?? "application/json",
         ...(options.anonymous ? {} : { Authorization: `Bearer ${await accessToken(env, fresh)}` }),
         ...(options.body ? { "Content-Type": "application/json" } : {}),

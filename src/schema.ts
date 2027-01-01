@@ -104,6 +104,8 @@ const MIGRATIONS: string[][] = [
     `INSERT INTO household (id, people)
      SELECT 1, json_array(json_object('name', '', 'kcal', kcal, 'protein', protein)) FROM plan_targets`,
   ],
+  // Which kind of each piece of equipment.
+  [`ALTER TABLE kitchen ADD COLUMN types TEXT NOT NULL DEFAULT '{}'`],
 ];
 
 let ready: Promise<void> | undefined;

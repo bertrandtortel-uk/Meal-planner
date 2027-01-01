@@ -1,7 +1,5 @@
 // The Stock tab: what is in the fridge, freezer and cupboards, read from photos or typed in.
-// The kitchen equipment sits at its top.
 import { $, api, attempt, el, formatDate, localToday, onConfirmedClick, say, show, span } from "./common.js";
-import { loadKitchen } from "./kitchen.js";
 
 const PLACES = ["Fridge", "Freezer", "Cupboard"];
 const MAX_PHOTOS = 4;
@@ -146,7 +144,7 @@ function render() {
 }
 
 export async function openStock(message = "") {
-  await Promise.all([load(), loadKitchen()]);
+  await load();
   render();
   // A review in progress is left as it is, with anything typed into it.
   if ($("stock-review").hidden) renderReview();

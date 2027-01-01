@@ -124,11 +124,11 @@ main > input, form > label, form > .fields { margin-top: 1rem; }
   background: var(--bg);
   border-top: 1px solid var(--line);
 }
-#tabs button { flex: 1; max-width: 7.5rem; min-height: 4rem; padding: 0; border-radius: 0; color: var(--muted); font-size: .75rem; }
+#tabs button { flex: 1; min-width: 0; max-width: 7.5rem; min-height: 4rem; padding: 0; border-radius: 0; color: var(--muted); font-size: .75rem; }
 #tabs button:focus-visible { outline-offset: -2px; }
 #tabs .glyph { margin: 0 auto .1875rem; }
 #tabs button[aria-current] { color: var(--accent); font-weight: 650; }
-#tabs .glyph { box-sizing: content-box; padding: .25rem 1rem; border-radius: 1rem; }
+#tabs .glyph { box-sizing: content-box; padding: .25rem .75rem; border-radius: 1rem; }
 #tabs button[aria-current] .glyph { background: var(--fill); }
 
 /* Sign-in */
@@ -202,7 +202,7 @@ h2.day-title .side { font-weight: 400; }
 #recipe-filters button { flex: none; padding: 0 .75rem; font-size: .8125rem; }
 #meal h1, #recipe h1 { font-size: 1.5rem; }
 #meal-preferences { margin-top: 1.5rem; }
-#meal-preferences summary, #dislikes summary, #meal-edit summary, #kitchen summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
+#meal-preferences summary, #dislikes summary, #meal-edit summary { justify-content: flex-start; gap: .25rem; color: var(--accent); font-weight: 600; }
 #preferences-save { margin-top: .75rem; }
 #dislikes .rows li { display: flex; align-items: center; gap: .75rem; padding: .5rem 0; }
 #dislikes .rows li > span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
@@ -234,6 +234,7 @@ ol.hint { padding-left: 1.25rem; }
 #delete-key { display: block; margin: .5rem auto 0; }
 
 /* Kitchen */
+#kitchen-types > div, #kitchen-form { margin-top: .75rem; }
 #kitchen-save { margin-top: .75rem; }
 
 

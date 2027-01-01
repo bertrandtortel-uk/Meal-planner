@@ -6,7 +6,7 @@ import { registerCookidooTools } from "./cookidoo/tools";
 import { deleteDislike, dislikeInput, listDislikes, mentions, saveDislikes } from "./dislikes";
 import type { AppEnv } from "./index";
 import { METHOD_STYLE } from "./generate";
-import { getKitchen, kitchenPicks, kitchenRules } from "./kitchen";
+import { equipmentList, getKitchen, kitchenPicks, kitchenRules } from "./kitchen";
 import { describePeople, listPeople, peopleInput, savePeople, totalPortions } from "./people";
 import {
   getPreferences,
@@ -32,7 +32,7 @@ const INSTRUCTIONS = [
   "Everyone eats the same dishes: give kcal and protein for one serving, chosen to suit whoever eats 1 serving.",
   "Breakfast is not planned: plan lunch, dinner and snacks only, and leave about a quarter of the daily targets for breakfast.",
   "Saturdays and Sundays also have a Baking slot (something to bake, such as bread, muffins or a cake) and a Dessert slot. Fill them when planning a weekend, unless they say otherwise; kcal and protein are for one portion, and the day's other meals leave room for it. Save the recipe with the number of portions it makes as servings.",
-  "get_meal_plan gives kitchen: the equipment they have and how to choose recipes for it. Follow that over any general preference for Cookidoo: they do not want every dish made in the Thermomix. If no equipment is listed, say they can tick it under Kitchen equipment on the Stock tab.",
+  "get_meal_plan gives kitchen: the equipment they have and how to choose recipes for it. Follow that over any general preference for Cookidoo: they do not want every dish made in the Thermomix. If no equipment is listed, say they can tick it on the Kitchen tab.",
   `For Thermomix dishes use Cookidoo recipes: find them with search_cookidoo, read them with get_cookidoo_recipes, then save them with save_recipes (same name, url, servings, minutes, kcal, protein and ingredients, no method). For other equipment, use a recipe page you have found, or write your own with ${METHOD_STYLE}. Never make up a link. Cookidoo access is unofficial, so ask for no more than you need. Only change anything in their Cookidoo account when they ask.`,
   "get_meal_plan lists what they did not like after eating it, under disliked: never plan a disliked recipe or a near copy of it, leave disliked foods out, and use the notes to judge what to suggest instead. When they say they did not like something, save it with save_dislikes.",
   "get_stock lists what is in their fridge, freezer and cupboards, with when each was last seen and any expiry date: use what expires soon first, and treat old entries with caution. When they tell you what they have, or send you photos of it, save it with save_stock; when something is used up, remove_stock.",
@@ -94,7 +94,7 @@ function createServer(env: AppEnv["Bindings"]): McpServer {
         people: people.map(({ name, kcal, protein, portion }) => ({ name, daily_kcal: kcal, daily_protein: protein, servings_a_meal: portion })),
         servings_a_meal_in_all: totalPortions(people),
         kitchen: kitchen.equipment.length || kitchen.notes
-          ? { equipment: kitchen.equipment, notes: kitchen.notes, how_to_choose: kitchenRules(kitchen) }
+          ? { equipment: equipmentList(kitchen), notes: kitchen.notes, how_to_choose: kitchenRules(kitchen) }
           : "not recorded",
         preferences,
         disliked: dislikes.length ? { foods: disliked("ingredient"), recipes: disliked("recipe") } : null,

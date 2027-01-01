@@ -167,26 +167,41 @@
       <ul class="grid" id="found-list"></ul>
     </div>
     <div id="recipes-browse">
-      <section id="oneday-now" hidden>
-        <h2>Good time for these</h2>
+      <details class="fold now" id="oneday-now" hidden>
+        <summary>
+          <span class="bubble"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#heart"></use></svg></span>
+          <h2>Good time for these</h2>
+          <span class="count" id="oneday-count"></span>
+        </summary>
         <p class="hint">From your one day list.</p>
         <ul class="swipe"></ul>
-      </section>
-      <section>
-        <h2>In season now</h2>
+      </details>
+      <details class="fold season" open>
+        <summary>
+          <span class="bubble"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#sprout"></use></svg></span>
+          <h2>In season now</h2>
+          <span class="count" id="season-count"></span>
+        </summary>
         <p class="hint" id="season-cookidoo" role="status"></p>
         <div id="season-list"></div>
-        <button class="secondary" id="season-all"></button>
-      </section>
-      <section id="season-fruit" hidden>
-        <h2>Something sweet</h2>
-        <ul class="swipe"></ul>
-      </section>
-      <section>
-        <h2>Your recipes</h2>
+      </details>
+      <details class="fold sweet" id="season-fruit" open hidden>
+        <summary>
+          <span class="bubble"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#sweet"></use></svg></span>
+          <h2>Something sweet</h2>
+          <span class="count" id="fruit-count"></span>
+        </summary>
+        <div id="fruit-list"></div>
+      </details>
+      <details class="fold yours">
+        <summary>
+          <span class="bubble"><svg class="glyph" aria-hidden="true"><use href="/icons.svg#book"></use></svg></span>
+          <h2>Your recipes</h2>
+          <span class="count" id="saved-count"></span>
+        </summary>
         <p class="hint" id="saved-none">Nothing saved yet. Tap ♡ One day on a dish, or ask Claude to find some.</p>
         <ul class="grid" id="saved-list"></ul>
-      </section>
+      </details>
     </div>
   </main>
 

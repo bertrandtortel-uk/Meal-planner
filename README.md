@@ -11,7 +11,7 @@ A personal weekly meal planner: one Cloudflare Worker (`src/`), a phone web app 
 - **Week:** each day's meals, this week or next, who you are cooking for, with the Plan button and its choices for the week and for each day.
 - **Shop:** a demo of the Tesco order. The dinners, delivery slot, basket and checkout are made up. Products, photos and prices come from the public Tesco search, with no sign-in, and each line picks the cheapest for what is needed, offers included: see [src/shop.ts](src/shop.ts).
 - **Stock:** what is in the fridge, freezer and cupboards, read from photos (with the Claude API key, under the same monthly limit) or typed in. Photos are not kept. Each item shows when it was last photographed or updated, and an optional use-by date that is flagged when close. The connector's `get_stock`, `save_stock` and `remove_stock` tools let Claude do the same from a chat.
-- **Kitchen equipment** (folded at the top of Stock): tick what you cook with (oven, Thermomix, air fryer and so on). The Plan button, the connector and the seasonal picks follow it. Nothing ticked means a Thermomix is assumed.
+- **Kitchen:** tick what you cook with (oven, Thermomix, air fryer and so on), and optionally which type of each (induction or gas hob, TM6 or TM7). The Plan button, the connector and the seasonal picks follow it. Nothing ticked means a Thermomix is assumed.
 - **Didn't like:** after eating, mark the dish or a vegetable, fruit or spice in it. Claude avoids them when it plans.
 - **Settings:** the key that connects Claude.
 

@@ -9,7 +9,7 @@ import { deleteDislike, dislikeInput, listDislikes, saveDislikes } from "./disli
 import { ideas } from "./ideas";
 import { addSomeday, listSomeday, removeSomeday } from "./someday";
 import { generateInput, type GenerateEnv, generatePlan, swapMeal } from "./generate";
-import { getKitchen, kitchenInput, kitchenPicks, saveKitchen } from "./kitchen";
+import { EQUIPMENT_TYPES, getKitchen, kitchenInput, kitchenPicks, saveKitchen } from "./kitchen";
 import { handleMcp } from "./mcp";
 import { listPeople, peopleInput, savePeople } from "./people";
 import { findPhotos, photosInput } from "./photos";
@@ -142,7 +142,7 @@ api.delete("/dislikes", async (c) => {
   return c.json({ ok: true });
 });
 api.use("/kitchen", requireSession);
-api.get("/kitchen", async (c) => c.json(await getKitchen(c.env.DB)));
+api.get("/kitchen", async (c) => c.json({ ...(await getKitchen(c.env.DB)), choices: EQUIPMENT_TYPES }));
 api.put("/kitchen", async (c) => {
   await saveKitchen(c.env.DB, parse(kitchenInput, await c.req.json().catch(() => null)));
   return c.json({ ok: true });

@@ -186,11 +186,16 @@ test("the kitchen is saved by the app and read by Claude", async () => {
   assert.equal((await call("GET", "/kitchen", undefined, {})).status, 401);
   assert.equal((await call("PUT", "/kitchen", { equipment: ["Toaster oven"] })).status, 400);
   assert.equal((await call("PUT", "/kitchen", { equipment: ["Air fryer", "Oven"], notes: "4 L" })).status, 200);
-  assert.deepEqual(await get("/kitchen"), { equipment: ["Oven", "Air fryer"], notes: "4 L" });
+  assert.equal((await call("PUT", "/kitchen", { equipment: ["Oven"], types: { Oven: "Induction" } })).status, 400);
+  const types = { Oven: "Gas", Hob: "Induction" }; // the hob is not ticked, so its type is dropped
+  assert.equal((await call("PUT", "/kitchen", { equipment: ["Air fryer", "Oven"], notes: "4 L", types })).status, 200);
+  const { choices, ...saved } = await get("/kitchen");
+  assert.deepEqual(saved, { equipment: ["Oven", "Air fryer"], notes: "4 L", types: { Oven: "Gas" } });
+  assert.ok(choices.Hob.includes("Induction"));
   const { key } = await (await call("POST", "/claude-key")).json();
   const plan = await mcpResult(key, "tools/call", { name: "get_meal_plan", arguments: {} });
   const { kitchen } = JSON.parse(plan.content[0].text);
-  assert.deepEqual(kitchen.equipment, ["Oven", "Air fryer"]);
+  assert.deepEqual(kitchen.equipment, ["Oven (Gas)", "Air fryer"]);
   assert.match(kitchen.how_to_choose, /no Thermomix/);
 });
 

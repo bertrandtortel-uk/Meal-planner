@@ -251,9 +251,7 @@ ol.hint { padding-left: 1.25rem; }
 :root { --good: #1d6b35; --good-fill: #e3f4e6; --ok: #6b5a00; --ok-fill: #f8f1d2; --rich: #94451c; --rich-fill: #fbe9df; }
 @media (prefers-color-scheme: dark) { :root { --good: #9fdcae; --good-fill: #1d3326; --ok: #e3d28a; --ok-fill: #322d17; --rich: #f0b292; --rich-fill: #36251c; } }
 
-/* Recipes: a row of dishes to swipe through for each vegetable, and two across for lists */
-.veg h3 { display: flex; justify-content: space-between; align-items: baseline; margin-top: 1.25rem; }
-.veg h3 a { font-size: .8125rem; font-weight: 500; text-decoration: none; padding: .25rem 0; }
+/* Recipes: a row of dishes to swipe through for each food, and two across for lists */
 .swipe { display: flex; gap: .625rem; list-style: none; margin: .5rem -1.25rem 0; padding: .25rem 1.25rem .75rem; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 1.25rem; scrollbar-width: none; }
 .swipe:empty { display: none; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .625rem; list-style: none; margin: .75rem 0 0; padding: 0; }
@@ -265,7 +263,6 @@ ol.hint { padding-left: 1.25rem; }
 .idea .text .main { font-size: .9375rem; overflow-wrap: anywhere; }
 .idea .actions { justify-content: space-between; gap: .25rem; margin: 0; padding: 0 .5rem; }
 .idea .actions button { padding: 0 .25rem; color: var(--accent); font-weight: 600; font-size: .8125rem; white-space: nowrap; }
-#season-all { width: 100%; margin-top: .25rem; }
 #recipe-oneday { margin-top: .5rem; }
 .tile .photo .mark .glyph { width: 1.75rem; height: 1.75rem; }
 
@@ -283,3 +280,33 @@ dialog h2 { margin: 0; }
 dialog .when { margin: 0; }
 dialog .secondary { width: 100%; margin-top: .75rem; }
 dialog .hint { text-align: center; }
+
+/* Recipes: each section is a tinted block of its own colour that folds away, and so is each food in it */
+.fold { margin-top: .875rem; padding: .25rem .75rem; border-radius: 1.25rem; background: var(--tint); }
+.fold[open] { padding-bottom: .75rem; }
+.fold > summary { justify-content: flex-start; min-height: 3.75rem; }
+.fold h2 { flex: 1; min-width: 0; margin: 0; font-size: 1.125rem; }
+.fold summary::after { content: "▾"; flex: none; width: 1rem; text-align: center; color: var(--muted); }
+.fold details[open] > summary::after, .fold[open] > summary::after { content: "▴"; }
+.fold details:not([open]) > summary::after { content: "▾"; }
+.bubble { flex: none; display: grid; place-items: center; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--card); color: var(--tone); }
+.count { flex: none; color: var(--muted); font-size: .8125rem; }
+.fold > .hint { margin-top: 0; }
+.produce { margin-top: .5rem; padding: 0 .625rem; border-radius: 1rem; background: var(--card); }
+.produce > summary { justify-content: flex-start; min-height: 3.5rem; }
+.produce h3 { flex: 1; min-width: 0; }
+.food { flex: none; width: 2rem; font-size: 1.625rem; line-height: 1; text-align: center; }
+.fold .swipe { margin: 0 -.625rem; padding: .25rem .625rem .75rem; scroll-padding-inline: .625rem; }
+.fold > .swipe { margin: .5rem -.75rem 0; padding-inline: .75rem; scroll-padding-inline: .75rem; }
+.more { display: block; padding: .25rem 0 .875rem; font-size: .8125rem; text-decoration: none; }
+.produce > .hint { margin: 0 0 .5rem; }
+.now { --tone: #a83256; --tint: #fbe8ee; }
+.season { --tone: #1d6b35; --tint: #e6f2e7; }
+.sweet { --tone: #94451c; --tint: #fbebdf; }
+.yours { --tone: #2b5a8c; --tint: #e7eef8; }
+@media (prefers-color-scheme: dark) {
+  .now { --tone: #f2a3ba; --tint: #2c1c22; }
+  .season { --tone: #9fdcae; --tint: #18261c; }
+  .sweet { --tone: #f0b292; --tint: #2b2019; }
+  .yours { --tone: #a9cbf0; --tint: #192230; }
+}

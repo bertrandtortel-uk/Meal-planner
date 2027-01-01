@@ -14,9 +14,10 @@ const canCook = (recipe: HouseRecipe, { equipment }: Kitchen) =>
 
 /** Two recipes for the vegetable, a saved one of the user's first. */
 function ideasFor(vegetable: string, saved: Recipe[], house: HouseRecipe[], week: number) {
-  const names = new Set(saved.map((r) => r.name.toLowerCase()));
   const own = saved.filter((r) => mentions(r.name, vegetable));
   const mine = own.length ? [own[week % own.length]!] : [];
+  // Only the one already taken is left out: a saved copy of another may not name the vegetable, and would vanish.
+  const names = new Set(mine.map((r) => r.name.toLowerCase()));
   const others = house.filter((r) => r.vegetable === vegetable && !names.has(r.name.toLowerCase()));
   return [...mine, ...others].slice(0, 2);
 }

@@ -17,7 +17,7 @@ let saved = []; // saved recipes, the one-day list and the dislikes
 let someday = [];
 let dislikes = [];
 let picks = null; // Cookidoo's picks for a week: { week, list }
-let everything = false; // whether all the vegetables are shown
+const opened = new Set(); // the vegetables and fruit whose recipes are shown, kept when the screen is redrawn
 const filters = new Set(); // names of the quick filters that are on
 const tools = new Set(); // equipment to filter on: any of them will do
 
@@ -92,20 +92,33 @@ const label = (r) => (disliked(r) ? "Didn't like" : isCookidoo(r) ? "Cookidoo" :
 
 const cookidooPicks = () => (picks && picks.week === ideas.week ? picks.list : []);
 
-function vegetableSection({ name, ideas: found }) {
-  return el(
-    "section",
-    { className: "veg" },
-    el(
-      "h3",
-      {},
-      capital(name),
-      el("a", { href: `https://www.google.com/search?q=${encodeURIComponent(`${name} recipes`)}`, target: "_blank", rel: "noopener noreferrer" }, "More online"),
-    ),
+/** A picture for each food. Where there is no emoji for one, the nearest. */
+const FOOD_ICONS = {
+  asparagus: "🌱", aubergine: "🍆", beetroot: "🍠", "broad bean": "🫘", broccoli: "🥦", "Brussels sprout": "🥬",
+  "butternut squash": "🎃", carrot: "🥕", cauliflower: "🥦", celeriac: "🥔", courgette: "🥒", cucumber: "🥒",
+  fennel: "🌿", "green bean": "🫛", kale: "🥬", leek: "🧅", "new potato": "🥔", parsnip: "🥕", pea: "🫛", pumpkin: "🎃",
+  "purple sprouting broccoli": "🥦", radish: "🥗", "red cabbage": "🥬", spinach: "🥬", "spring green": "🥬",
+  "spring onion": "🧅", swede: "🥔", sweetcorn: "🌽", tomato: "🍅", watercress: "🌿",
+  apple: "🍎", blackberry: "🫐", blackcurrant: "🫐", cherry: "🍒", cranberry: "🍒", gooseberry: "🍈", pear: "🍐",
+  plum: "🍑", raspberry: "🍓", rhubarb: "🌿", strawberry: "🍓",
+};
+
+const counted = (n) => `${n} recipe${n === 1 ? "" : "s"}`;
+
+/** One food: a row to tap, which shows its recipes. */
+function foodSection({ name, ideas: found }) {
+  const icon = el("span", { className: "food", "aria-hidden": "true" }, FOOD_ICONS[name] ?? "🥗");
+  const section = el(
+    "details",
+    { className: "produce", open: opened.has(name) },
+    el("summary", {}, icon, el("h3", {}, capital(name)), span("count", found.length ? counted(found.length) : "None yet")),
     found.length
       ? el("ul", { className: "swipe" }, ...found.map(([dish, tag]) => card(dish, tag)))
       : el("p", { className: "hint" }, "No recipe here for your equipment. Ask Claude for one."),
+    el("a", { className: "more", href: `https://www.google.com/search?q=${encodeURIComponent(`${name} recipes`)}`, target: "_blank", rel: "noopener noreferrer" }, `More ${name} recipes online`),
   );
+  section.addEventListener("toggle", () => opened[section.open ? "add" : "delete"](name));
+  return section;
 }
 
 /** The vegetables in season, each with Cookidoo's pick where there is one and then the others. */
@@ -150,7 +163,7 @@ function render() {
     const found = matching(wanted);
     $("found-list").replaceChildren(...found.map((r) => card(r, label(r))));
     $("found-count").textContent = found.length
-      ? `${found.length} recipe${found.length === 1 ? "" : "s"}`
+      ? counted(found.length)
       : filters.has("oneday") && !someday.length
         ? "Nothing on your one day list yet. Tap ♡ One day on any recipe."
         : "Nothing matches. Take a filter off, or ask Claude for ideas.";
@@ -160,19 +173,24 @@ function render() {
   const now = ideas.oneDay.filter((o) => o.score > 0 && !o.planned).slice(0, 4);
   $("oneday-now").hidden = !now.length;
   $("oneday-now").querySelector("ul").replaceChildren(...now.map((o) => card(o.recipe, o.why.join(" · "))));
+  $("oneday-count").textContent = counted(now.length);
 
   const rows = vegetables();
-  const first = rows.filter((v) => v.featured || v.ideas.some(([, tag]) => tag === "Cookidoo"));
-  $("season-list").replaceChildren(...(everything ? rows : first).map(vegetableSection));
-  $("season-all").hidden = first.length === rows.length;
-  $("season-all").textContent = everything ? "Show fewer" : `All ${rows.length} vegetables in season`;
+  $("season-list").replaceChildren(...rows.map(foodSection));
+  $("season-count").textContent = `${rows.length} veg`;
 
   const fruit = cookidooPicks().filter((p) => !rows.some((v) => v.name === p.produce));
-  $("season-fruit").hidden = !fruit.length;
-  $("season-fruit").querySelector("ul").replaceChildren(...fruit.map((p) => card(p, capital(p.produce))));
+  const fruits = [...new Set(fruit.map((p) => p.produce))].map((name) => ({
+    name,
+    ideas: fruit.filter((p) => p.produce === name).map((p) => [p, "Cookidoo"]),
+  }));
+  $("season-fruit").hidden = !fruits.length;
+  $("fruit-list").replaceChildren(...fruits.map(foodSection));
+  $("fruit-count").textContent = `${fruits.length} fruit`;
 
   $("saved-list").replaceChildren(...saved.map((r) => card(r, label(r))));
   $("saved-none").hidden = Boolean(saved.length);
+  $("saved-count").textContent = saved.length ? counted(saved.length) : "";
 }
 
 async function load() {
@@ -230,7 +248,3 @@ $("recipe-filters").replaceChildren(
   ...TOOL_FILTERS.map((tool) => filterChip(tools, tool, tool)),
 );
 $("recipe-search").addEventListener("input", render);
-$("season-all").addEventListener("click", () => {
-  everything = !everything;
-  render();
-});
